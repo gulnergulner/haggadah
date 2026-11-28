@@ -12,6 +12,8 @@ export default defineConfig({
       }
       for (const [route, load] of [
         ['/api/leaderboard', () => import('./api/leaderboard.js')],
+        ['/api/together', () => import('./api/together.js')],
+        ['/api/weather', () => import('./api/weather.js')],
         ['/api/telegram-webhook', () => import('./api/telegram-webhook.js')],
       ]) {
         server.middlewares.use(route, async (req, res) => {

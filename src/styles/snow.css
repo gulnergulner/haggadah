@@ -1,0 +1,36 @@
+/* 눈 내리는 배경 — 말씀 글자 뒤에서, 조작을 가로막지 않게 */
+.verse-main { position: relative; }
+.verse-card { position: relative; z-index: 1; }
+.snow-layer {
+  --snow: #a9bdd6; /* 밝은 배경에서도 보이는 옅은 청회색 */
+  --snow-glow: rgb(120 150 190 / 35%);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+[data-theme="midnight"] .snow-layer { --snow: #ffffff; --snow-glow: rgb(255 255 255 / 45%); }
+[data-theme="paper"] .snow-layer { --snow: #c3b497; --snow-glow: rgb(150 125 90 / 30%); }
+.snow-layer i {
+  position: absolute;
+  top: -12px;
+  border-radius: 50%;
+  background: var(--snow);
+  box-shadow: 0 0 4px var(--snow-glow);
+  animation: snow-fall linear infinite;
+  will-change: transform;
+}
+@keyframes snow-fall {
+  to { transform: translate(var(--sway, 0), calc(100vh + 24px)); }
+}
+.snow-layer.is-still {
+  inset: 6px 12px auto auto;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--snow);
+}
+.snow-setting input { width: 20px; height: 20px; accent-color: var(--badge-text); }
+
+/* 어드벤트 캘린더 안에서도 내용 뒤로 내린다. */
+.advent-dialog > .snow-layer ~ * { position: relative; z-index: 1; }

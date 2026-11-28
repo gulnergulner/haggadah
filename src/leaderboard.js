@@ -15,10 +15,27 @@ function trophyIcon(position) {
   return trophy
 }
 
+function listIcon() {
+  return createElement(ListOrdered, { width: 20, height: 20, 'aria-hidden': 'true' })
+}
+
+// 공개 전 '함께 읊조리기' 화면(src/together.js, 미리보기 전용)이 켜지면
+// 랭킹 화면의 첫 화면과 헤더 아이콘을 그쪽에서 그린다. 켜지 않으면 null로 남아 기존 동작 그대로다.
+let together = null
+export function enableTogether(hooks) {
+  together = hooks
+  updateShortcut()
+  return { loadRanking, refreshShortcut: () => updateShortcut() }
+}
+
 function updateShortcut(rank) {
   const button = $('btn-ranking-shortcut')
+  if (together) {
+    together.renderShortcut(button, { trophyIcon, listIcon })
+    return
+  }
   const awarded = sync.isLoggedIn() && rank >= 1 && rank <= 3
-  button.replaceChildren(awarded ? trophyIcon(rank) : createElement(ListOrdered, { width: 20, height: 20, 'aria-hidden': 'true' }))
+  button.replaceChildren(awarded ? trophyIcon(rank) : listIcon())
   button.title = awarded ? `랭킹 보기 · 내 순위 ${rank}위` : '랭킹 보기'
   button.setAttribute('aria-label', button.title)
 }
@@ -133,7 +150,8 @@ export function initLeaderboard() {
     $('stats-overlay').inert = true
     overlay.hidden = false
     $('btn-leaderboard-dismiss').focus()
-    loadRanking()
+    if (together) together.open()
+    else loadRanking()
   }
   $('btn-leaderboard').addEventListener('click', open)
   $('btn-ranking-shortcut').addEventListener('click', open)

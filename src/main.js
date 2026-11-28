@@ -16,6 +16,8 @@ import * as wakelock from './wakelock.js'
 import { initLeaderboard, restoreRankingShortcut } from './leaderboard.js'
 import { initShare } from './share.js'
 import { initVerseSpeech } from './speech.js'
+import { previewing, release, allPreviewing } from './preview.js'
+import { supabase, isConfigured } from './supabase.js'
 
 // 20/40/60/80회 짧은 피드백 메시지
 const MILESTONE_MSGS = {
@@ -262,6 +264,7 @@ calendar = initCalendar({
       selectedDate = day
       browsingHistory = selected.id < currentWeekKey()
       if (!browsingHistory) latestVerseId = selected.id
+      document.dispatchEvent(new CustomEvent('haggadah:verse-selected', { detail: { week } }))
       return true
     } finally {
       navigationBusy = false
@@ -701,6 +704,29 @@ if (sync.SYNC_ENABLED && !localStorage.getItem('haggadah.kakaoNudge')) {
       try { localStorage.setItem('haggadah.kakaoNudge', '1') } catch { /* 무시 */ }
     }
   }, 2000)
+}
+
+// ---------- 새 기능: ?preview=on 으로 켠 기기, 또는 관리자가 공개한 기능만 불러온다 ----------
+const featureLoaders = {
+  advent: () => import('./advent.js').then(({ initAdvent }) => initAdvent({ counter, showToast })),
+  together: () => import('./together.js').then(({ initTogether }) => initTogether({ counter, showToast })),
+  snow: () => import('./snow.js').then(({ initSnow }) => initSnow({ counter })),
+}
+// 기능을 불러오지 못해도 기존 화면은 그대로 동작한다.
+const startFeature = (feature) => featureLoaders[feature]().catch(() => {})
+for (const feature of Object.keys(featureLoaders)) {
+  if (previewing(feature)) startFeature(feature)
+}
+// 관리자 화면의 '새 기능 공개' 설정을 말씀 표시 뒤에 한 번 읽는다. 읽지 못하면 아무것도 켜지 않는다.
+if (isConfigured && !allPreviewing()) {
+  (window.requestIdleCallback || ((run) => setTimeout(run, 1200)))(async () => {
+    try {
+      const { data } = await supabase.from('settings').select('value').eq('key', 'features').limit(1)
+        .abortSignal(AbortSignal.timeout(5000))
+      const value = data?.[0]?.value || {}
+      for (const feature of release(Object.keys(value).filter((name) => value[name] === true))) startFeature(feature)
+    } catch { /* 공개 설정 없이 동작 */ }
+  })
 }
 
 // ---------- 화면 꺼짐 방지 (버튼 없이 첫 조작 시 자동 활성화) ----------

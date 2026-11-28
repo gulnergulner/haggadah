@@ -57,6 +57,24 @@ create policy "user_records 본인만" on public.user_records
 
 -- admins 테이블은 정책 없음 = 클라이언트 접근 전면 차단 (is_admin 함수로만 조회)
 
+-- ---------- 운영 설정 (관리자 화면에서 변경) ----------
+-- key 'snow': { "mode": "auto" | "on" | "off" } — 눈 내리기를 날씨에 맡길지, 강제로 켜거나 끌지
+create table if not exists public.settings (
+  key text primary key,
+  value jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.settings enable row level security;
+
+drop policy if exists "settings 공개 읽기" on public.settings;
+create policy "settings 공개 읽기" on public.settings
+  for select using (true);
+
+drop policy if exists "settings 관리자 쓰기" on public.settings;
+create policy "settings 관리자 쓰기" on public.settings
+  for all using (public.is_admin()) with check (public.is_admin());
+
 -- ---------- 기존 Firestore 데이터 이전 ----------
 insert into public.haggadot (id, reference, reference_en, body_ko, body_en, published_at)
 values

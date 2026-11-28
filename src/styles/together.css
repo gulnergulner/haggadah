@@ -1,0 +1,40 @@
+/* 함께 읊조리기 — 랭킹 카드의 첫 화면 */
+.together-week {
+  margin: 14px 0 12px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.together-week:empty { display: none; }
+.together-today { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.together-today > div {
+  padding: 14px 8px;
+  border: 1px solid var(--card-line);
+  border-radius: 14px;
+  background: var(--badge-bg);
+}
+.together-today b { display: block; font-size: 22px; color: var(--badge-text); font-variant-numeric: tabular-nums; }
+.together-today span { font-size: 12px; color: var(--text-soft); }
+.together-mine { margin-top: 14px; font-size: 14px; font-weight: 600; line-height: 1.6; word-break: keep-all; }
+.together-status { margin-top: 10px; font-size: 14px; line-height: 1.6; word-break: keep-all; }
+.together-status:empty { display: none; }
+.together-note { margin-top: 10px; font-size: 12px; color: var(--text-soft); line-height: 1.6; word-break: keep-all; }
+.together-link {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--card-line);
+  border-radius: 12px;
+  color: var(--text-soft);
+  font-size: 13px;
+  font-weight: 700;
+}
+.together-link:focus-visible { outline: 2px solid var(--badge-text); outline-offset: 2px; }
+#together-panel + .leaderboard-description { margin-top: 18px; }
+
+/* 누적 기록에서는 순위 트로피를 빼고 숫자만 보여 준다. */
+.together-on .leaderboard-list .rank-trophy,
+.together-on .leaderboard-mine .rank-trophy { display: none; }
+.together-on .rank-label { grid-template-columns: auto; }
+.together-on .rank-number { grid-column: 1; }
+.together-on .leaderboard-row { grid-template-columns: 44px minmax(0, 1fr) auto; }

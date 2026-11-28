@@ -49,6 +49,8 @@ async function setup(t, { rows = [previous], cache = cacheFor(previous), now = S
   await context.route('**/api/haggadah-state', (route) => route.fulfill({ json: { ok: true } }))
   await context.route('https://wjyiovkeduosubtzflqe.supabase.co/**', async (route) => {
     const url = new URL(route.request().url())
+    // 관리자 공개 설정은 접속마다 한 번 읽는다(공개된 기능 없음).
+    if (url.pathname === '/rest/v1/settings') return route.fulfill({ json: [] })
     assert.equal(url.pathname, '/rest/v1/haggadot')
     assert.equal(route.request().method(), 'GET')
     assert.equal(url.searchParams.get('limit'), '1')

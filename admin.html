@@ -72,6 +72,30 @@
       </section>
 
       <section class="card">
+        <h2>눈 내리기</h2>
+        <fieldset id="snow-mode" class="mode-options">
+          <legend>성도 화면의 말씀 뒤로 눈이 내립니다.</legend>
+          <label><input type="radio" name="snow-mode" value="auto" /> <span><b>날씨에 맞추기</b><small>교회 지역(군포 산본)에 실제로 눈이 올 때만 내립니다.</small></span></label>
+          <label><input type="radio" name="snow-mode" value="on" /> <span><b>지금 눈 내리기</b><small>날씨와 상관없이 계속 내립니다. 다시 바꿀 때까지 유지됩니다.</small></span></label>
+          <label><input type="radio" name="snow-mode" value="off" /> <span><b>끄기</b><small>눈이 와도 내리지 않습니다.</small></span></label>
+        </fieldset>
+        <p id="snow-status" class="notice" hidden></p>
+        <p class="mode-hint">아래 '눈 내리는 배경'을 공개해야 성도 화면에 내립니다. 바꾸면 열려 있는 화면에는 2분 안에 반영됩니다. 눈 효과를 끈 성도의 화면에는 내리지 않습니다.</p>
+      </section>
+
+      <section class="card">
+        <h2>새 기능 공개</h2>
+        <fieldset id="feature-release" class="mode-options">
+          <legend>켜면 모든 성도 화면에 나타납니다. 끄면 다시 숨겨집니다.</legend>
+          <label><input type="checkbox" name="feature" value="advent" /> <span><b>어드벤트 캘린더</b><small>12월에 '나의 말씀 여정'에 성탄을 기다리는 달력이 나타납니다.</small></span></label>
+          <label><input type="checkbox" name="feature" value="together" /> <span><b>함께 읊조리기</b><small>누적 순위 대신 이번 주·오늘 함께한 사람 수를 먼저 보여 줍니다.</small></span></label>
+          <label><input type="checkbox" name="feature" value="snow" /> <span><b>눈 내리는 배경</b><small>위 '눈 내리기' 설정에 따라 말씀 뒤로 눈이 내립니다.</small></span></label>
+        </fieldset>
+        <p id="feature-status" class="notice" hidden></p>
+        <p class="mode-hint">성도 화면에는 다음에 접속하거나 새로 고칠 때 반영됩니다. 공개 전에는 주소 끝에 <code>?preview=on</code>을 붙여 미리 볼 수 있습니다.</p>
+      </section>
+
+      <section class="card">
         <h2>이전 말씀</h2>
         <ul id="verse-list" class="verse-list"></ul>
       </section>

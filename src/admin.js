@@ -21,7 +21,11 @@ if (!isConfigured) {
     views.login.hidden = !!user
     views.editor.hidden = !user
     $('btn-logout').hidden = !user
-    if (user) refreshList()
+    if (user) {
+      refreshList()
+      loadSnowMode()
+      loadFeatures()
+    }
   })
 }
 
@@ -105,6 +109,97 @@ $('btn-preview').addEventListener('click', () => {
 })
 $('pv-ko').addEventListener('click', () => { previewLang = 'ko'; renderPreview() })
 $('pv-en').addEventListener('click', () => { previewLang = 'en'; renderPreview() })
+
+// ---------- 눈 내리기 (settings 테이블의 'snow') ----------
+const snowOptions = [...document.querySelectorAll('input[name="snow-mode"]')]
+let savedSnowMode = 'auto'
+
+function showSnowStatus(message, isError = false) {
+  const el = $('snow-status')
+  el.textContent = message
+  el.className = isError ? 'notice notice-error' : 'notice notice-ok'
+  el.hidden = false
+}
+
+function selectSnowMode(mode) {
+  for (const option of snowOptions) option.checked = option.value === mode
+}
+
+async function loadSnowMode() {
+  const { data, error } = await supabase.from('settings').select('value').eq('key', 'snow').limit(1)
+  if (error) {
+    console.error(error)
+    for (const option of snowOptions) option.disabled = true
+    showSnowStatus('설정을 불러오지 못했습니다. Supabase에 settings 테이블이 있는지 확인해 주세요 (supabase/schema.sql).', true)
+    return
+  }
+  for (const option of snowOptions) option.disabled = false
+  const mode = data[0]?.value?.mode
+  savedSnowMode = ['on', 'off'].includes(mode) ? mode : 'auto'
+  selectSnowMode(savedSnowMode)
+}
+
+$('snow-mode').addEventListener('change', async (e) => {
+  const mode = e.target.value
+  for (const option of snowOptions) option.disabled = true
+  const { error } = await supabase.from('settings').upsert({
+    key: 'snow', value: { mode }, updated_at: new Date().toISOString(),
+  })
+  for (const option of snowOptions) option.disabled = false
+  if (error) {
+    console.error(error)
+    selectSnowMode(savedSnowMode)
+    showSnowStatus('저장에 실패했습니다. 관리자 계정으로 로그인했는지 확인해 주세요.', true)
+    return
+  }
+  savedSnowMode = mode
+  showSnowStatus({ auto: '날씨에 맞춰 내리도록 저장했습니다.', on: '지금부터 눈이 내립니다.', off: '눈 내리기를 껐습니다.' }[mode])
+})
+
+// ---------- 새 기능 공개 (settings 테이블의 'features') ----------
+const featureOptions = [...document.querySelectorAll('input[name="feature"]')]
+const FEATURE_NAMES = { advent: '어드벤트 캘린더', together: '함께 읊조리기', snow: '눈 내리는 배경' }
+let savedFeatures = {}
+
+function showFeatureStatus(message, isError = false) {
+  const el = $('feature-status')
+  el.textContent = message
+  el.className = isError ? 'notice notice-error' : 'notice notice-ok'
+  el.hidden = false
+}
+
+function selectFeatures() {
+  for (const option of featureOptions) option.checked = savedFeatures[option.value] === true
+}
+
+async function loadFeatures() {
+  const { data, error } = await supabase.from('settings').select('value').eq('key', 'features').limit(1)
+  for (const option of featureOptions) option.disabled = !!error
+  if (error) {
+    console.error(error)
+    showFeatureStatus('설정을 불러오지 못했습니다. Supabase에 settings 테이블이 있는지 확인해 주세요 (supabase/schema.sql).', true)
+    return
+  }
+  savedFeatures = data[0]?.value || {}
+  selectFeatures()
+}
+
+$('feature-release').addEventListener('change', async (e) => {
+  const value = Object.fromEntries(featureOptions.map((option) => [option.value, option.checked]))
+  for (const option of featureOptions) option.disabled = true
+  const { error } = await supabase.from('settings').upsert({
+    key: 'features', value, updated_at: new Date().toISOString(),
+  })
+  for (const option of featureOptions) option.disabled = false
+  if (error) {
+    console.error(error)
+    selectFeatures()
+    showFeatureStatus('저장에 실패했습니다. 관리자 계정으로 로그인했는지 확인해 주세요.', true)
+    return
+  }
+  savedFeatures = value
+  showFeatureStatus(`${FEATURE_NAMES[e.target.value]}을(를) ${e.target.checked ? '모든 성도에게 공개했습니다.' : '숨겼습니다.'}`)
+})
 
 // ---------- 이전 말씀 목록 ----------
 async function refreshList() {

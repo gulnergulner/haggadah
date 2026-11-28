@@ -1,0 +1,88 @@
+/* 어드벤트 캘린더 — 테마 색상 변수 위에 금빛(열린 문)만 더한다. */
+.advent-dialog {
+  --advent-gold: #c8962e;
+  --advent-open-bg: color-mix(in srgb, #e9b949 24%, var(--card-bg));
+  --advent-open-line: color-mix(in srgb, var(--advent-gold) 55%, var(--card-line));
+}
+[data-theme="midnight"] .advent-dialog { --advent-gold: #f0c869; }
+
+#advent-title { margin-top: 12px; font-size: 22px; font-weight: 750; letter-spacing: -0.04em; }
+.advent-summary { margin: 8px 0 18px; font-size: 13px; color: var(--text-soft); }
+
+.advent-doors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.advent-door {
+  position: relative;
+  aspect-ratio: 1;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--card-line);
+  border-radius: 18px 18px 10px 10px;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: transform 0.15s, background 0.15s;
+}
+.advent-door:active:not(:disabled) { transform: scale(0.96); }
+.advent-door.is-open, .advent-door.is-star {
+  background: var(--advent-open-bg);
+  border-color: var(--advent-open-line);
+  color: var(--text);
+}
+.advent-door.is-missed {
+  background: transparent;
+  border-style: dashed;
+  color: var(--text-soft);
+  font-weight: 500;
+}
+.advent-dialog .advent-door:disabled { opacity: 0.45; }
+.advent-door[aria-current="date"] { outline: 2px solid var(--badge-text); outline-offset: 2px; }
+.advent-door-star {
+  position: absolute;
+  top: 5px;
+  right: 7px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--advent-gold);
+}
+.advent-christmas {
+  grid-column: 1 / -1;
+  aspect-ratio: auto;
+  min-height: 52px;
+  border-radius: 14px;
+  font-size: 15px;
+}
+
+.advent-detail { margin-top: 18px; text-align: center; }
+.advent-detail h3 { font-size: 18px; font-weight: 750; }
+.advent-detail-status { margin-top: 6px; font-size: 12px; color: var(--text-soft); }
+.advent-detail-status:empty { display: none; }
+.advent-detail-text {
+  margin: 22px 0 26px;
+  padding: 22px 18px;
+  border: 1px solid var(--advent-open-line);
+  border-radius: 16px;
+  background: var(--advent-open-bg);
+  font-family: "Noto Serif KR", Georgia, serif;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.75;
+  white-space: pre-line;
+  word-break: keep-all;
+}
+.advent-detail-together { margin: -12px 0 22px; font-size: 13px; color: var(--text-soft); }
+.advent-detail-together:empty { display: none; }
+.advent-detail .btn { width: 100%; }
+
+/* 작은 화면에서도 성탄 문까지 스크롤 없이 보이도록 문 높이를 줄인다. */
+@media (max-height: 720px) {
+  .advent-door:not(.advent-christmas) { aspect-ratio: 5 / 4; min-height: 44px; }
+  .advent-summary { margin-bottom: 14px; }
+}
+@media (max-width: 359px) {
+  .advent-doors { gap: 6px; }
+  .advent-door { font-size: 16px; }
+}

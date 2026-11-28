@@ -87,3 +87,34 @@ export async function getLeaderboard(uid = null) {
     participants: Number(rows[0]?.participants ?? 0),
   }
 }
+
+/**
+ * 날짜별 함께한 사람 수(1회 이상)와 100회 완주자 수, 그리고 기간 전체의 고유 참여 인원.
+ * 누가 참여했는지는 반환하지 않는다.
+ */
+export async function getTogether(from, to) {
+  const sql = getSql()
+  const rows = await sql`
+    WITH daily AS (
+      SELECT u.id, d.key AS day,
+        CASE WHEN d.value ~ '^[0-9]{1,9}$' THEN d.value::int ELSE 0 END AS n
+      FROM "HarupingUser" u
+      CROSS JOIN LATERAL jsonb_each_text(
+        CASE WHEN jsonb_typeof(u.haggadah->'counts') = 'object'
+          THEN u.haggadah->'counts' ELSE '{}'::jsonb END
+      ) AS d(key, value)
+      WHERE d.key BETWEEN ${from} AND ${to}
+    )
+    SELECT day, COUNT(DISTINCT id) AS participants,
+      COUNT(DISTINCT id) FILTER (WHERE n >= 100) AS completed
+    FROM daily WHERE n >= 1
+    GROUP BY GROUPING SETS ((day), ())
+  `
+  const days = {}
+  let participants = 0
+  for (const row of rows) {
+    if (row.day === null) participants = Number(row.participants)
+    else days[row.day] = { participants: Number(row.participants), completed: Number(row.completed) }
+  }
+  return { days, participants }
+}
