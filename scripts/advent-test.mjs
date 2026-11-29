@@ -70,7 +70,7 @@ test('doors follow the daily record', async (t) => {
   const { page, errors } = await setup(t, '?preview=on&advent-date=2026-12-10', { counts })
   await page.locator('#btn-advent').waitFor({ state: 'attached' })
   await page.locator('#btn-stats').click()
-  assert.match(await page.locator('#btn-advent').innerText(), /3개의 문을 열었어요/)
+  assert.match(await page.locator('#btn-advent').innerText(), /3조각을 모았어요/)
   await page.locator('#btn-advent').click()
   const state = (day) => page.locator(`.advent-door[data-day="${day}"]`).getAttribute('class')
   assert.match(await state(1), /is-open/)
@@ -82,7 +82,7 @@ test('doors follow the daily record', async (t) => {
   assert.ok(await page.locator('.advent-door[data-day="11"]').isDisabled())
   assert.ok(await page.locator('.advent-door[data-day="25"]').isDisabled())
   assert.equal(await page.locator('.advent-door-star').count(), 2)
-  assert.match(await page.locator('#advent-summary').innerText(), /24개의 문 가운데 3개/)
+  assert.match(await page.locator('#advent-summary').innerText(), /24조각 가운데 3조각/)
   for (const width of [320, 375, 768]) {
     await page.setViewportSize({ width, height: 667 })
     assert.ok(await page.locator('#advent-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth))
@@ -93,6 +93,8 @@ test('doors follow the daily record', async (t) => {
   // 지난 날의 묵상은 참여하지 않았어도 읽을 수 있다.
   await page.locator('.advent-door[data-day="3"]').click()
   assert.match(await page.locator('#advent-detail-status').innerText(), /함께하지 못한 날/)
+  assert.match(await page.locator('#advent-piece-name').innerText(), /약속 · 빈자리/)
+  assert.match(await page.locator('#advent-piece-ref').innerText(), /이사야 7:14/)
   assert.match(await page.locator('#advent-detail-text').innerText(), /기다리고 있는 일/)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/advent-detail.png` })
   await page.keyboard.press('Escape')
@@ -102,6 +104,8 @@ test('doors follow the daily record', async (t) => {
   // 오늘의 묵상은 문을 열기 전에는 가려 둔다.
   await page.locator('.advent-door[data-day="10"]').click()
   assert.match(await page.locator('#advent-detail-text').innerText(), /문 뒤에서 기다리고/)
+  assert.match(await page.locator('#advent-piece-name').innerText(), /오늘의 조각/)
+  assert.equal(await page.locator('#advent-piece-ref').innerText(), '')
   await page.locator('#advent-back').click()
   await page.keyboard.press('Escape')
   assert.equal(await page.locator('#advent-dialog').evaluate((el) => el.open), false)
@@ -113,7 +117,7 @@ test('the first recitation of the day opens the door and is saved under the real
   const { page, errors } = await setup(t, '?preview=on&advent-date=2026-12-10')
   await page.locator('#btn-advent').waitFor({ state: 'attached' })
   await page.locator('#btn-increase').click()
-  assert.match(await page.locator('#toast').innerText(), /12월 10일의 문이 열렸어요/)
+  assert.match(await page.locator('#toast').innerText(), /12월 10일의 문이 열렸어요 · 평화의 길/)
   await page.locator('#btn-increase').click()
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('haggadah.v1')).counts)
   const realToday = await page.evaluate(() => {
@@ -122,10 +126,13 @@ test('the first recitation of the day opens the door and is saved under the real
   })
   assert.deepEqual(saved, { [realToday]: 2 })
   await page.locator('#btn-stats').click()
-  assert.match(await page.locator('#btn-advent').innerText(), /1개의 문을 열었어요/)
+  assert.match(await page.locator('#btn-advent').innerText(), /1조각을 모았어요/)
   await page.locator('#btn-advent').click()
   await page.locator('.advent-door[data-day="10"]').click()
   assert.match(await page.locator('#advent-detail-status').innerText(), /문이 열렸어요 · 2회/)
+  assert.match(await page.locator('#advent-piece-name').innerText(), /^평화의 길$/)
+  assert.match(await page.locator('#advent-piece-ref').innerText(), /누가복음 1:78-79/)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/advent-piece.png` })
   assert.match(await page.locator('#advent-detail-text').innerText(), /맡기지 못하고/)
   assert.deepEqual(errors, [])
 })
@@ -134,10 +141,81 @@ test('Christmas message, English text, and the demo pattern', async (t) => {
   const { page, errors } = await setup(t, '?preview=on&advent-date=2026-12-25&advent-demo=on', { lang: 'en', theme: 'midnight' })
   await page.locator('#btn-advent').waitFor({ state: 'attached' })
   await page.locator('#btn-stats').click()
-  assert.match(await page.locator('#btn-advent').innerText(), /18 doors opened/)
+  assert.match(await page.locator('#btn-advent').innerText(), /18 pieces collected/)
   await page.locator('#btn-advent').click()
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/advent-midnight.png` })
   await page.locator('.advent-door[data-day="25"]').click()
   assert.match(await page.locator('#advent-detail-text').innerText(), /Merry Christmas/)
+  assert.ok(await page.locator('#advent-detail-piece').isHidden())
   assert.deepEqual(errors, [])
+})
+
+test('the date strip above the dock lists 1 to 24 and opens that day', async (t) => {
+  const counts = { '2026-12-01': 3, '2026-12-02': 100 }
+  const { page, errors } = await setup(t, '?preview=on&advent-date=2026-12-10&snow=on', { counts })
+  await page.locator('#advent-strip .advent-chip').first().waitFor()
+  assert.deepEqual(await page.locator('#advent-strip .advent-chip').evaluateAll((chips) => chips.map((chip) => chip.dataset.day)),
+    Array.from({ length: 24 }, (_, i) => String(i + 1)))
+  // 문을 연 날은 숫자 대신 그날의 조각이 놓인다.
+  assert.equal(await page.locator('.advent-chip[data-day="1"] .advent-piece-mark').innerText(), '🕯️')
+  assert.equal(await page.locator('.advent-chip[data-day="3"] .advent-piece-mark').count(), 0)
+  const state = (day) => page.locator(`.advent-chip[data-day="${day}"]`).getAttribute('class')
+  assert.match(await state(1), /is-open/)
+  assert.match(await state(2), /is-star/)
+  assert.match(await state(3), /is-missed/)
+  assert.match(await state(10), /is-waiting/)
+  assert.ok(await page.locator('.advent-chip[data-day="11"]').isDisabled())
+  // 성탄 트리가 날짜 줄 위에 서고, 눈이 올 때 가지에 눈이 얹힌다.
+  const treeBox = await page.locator('.advent-tree').boundingBox()
+  assert.ok(Math.abs(treeBox.y + treeBox.height - (await page.locator('#advent-strip').boundingBox()).y) <= 2)
+  assert.equal(await page.locator('.advent-tree').evaluate((el) => getComputedStyle(el).pointerEvents), 'none')
+  await page.locator('.dock-snow').waitFor({ state: 'attached' })
+  assert.equal(await page.locator('.advent-tree .tree-snow').evaluate((el) => getComputedStyle(el).display), 'block')
+  // 오늘 날짜가 보이고, 말씀과 겹치지 않으며, 화면이 옆으로 넘치지 않는다.
+  await expectInView(page, '.advent-chip[data-day="10"]')
+  const [mainBox, stripBox, dockBox] = await Promise.all(['.verse-main', '#advent-strip', '.dock'].map((sel) => page.locator(sel).boundingBox()))
+  assert.ok(mainBox.y + mainBox.height <= stripBox.y + 0.5)
+  assert.ok(stripBox.y + stripBox.height <= dockBox.y + 0.5)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/advent-strip.png` })
+
+  await page.locator('.advent-chip[data-day="1"]').click()
+  assert.match(await page.locator('#advent-detail-date').innerText(), /12월 1일/)
+  assert.match(await page.locator('#advent-detail-text').innerText(), /성탄/)
+  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('#advent-dialog').evaluate((el) => el.open), false)
+  assert.ok(await page.locator('.advent-chip[data-day="1"]').evaluate((el) => el === document.activeElement))
+
+  // 펼친 채로 이전 날·다음 날로 넘긴다. 처음과 오늘에서 멈춘다.
+  await page.locator('.advent-chip[data-day="2"]').click()
+  assert.ok(await page.locator('#advent-prev').isEnabled())
+  await page.locator('#advent-prev').click()
+  assert.match(await page.locator('#advent-detail-date').innerText(), /12월 1일/)
+  assert.match(await page.locator('#advent-piece-ref').innerText(), /이사야 9:2/)
+  assert.ok(await page.locator('#advent-prev').isDisabled())
+  assert.ok(await page.locator('#advent-back').evaluate((el) => el === document.activeElement))
+  await page.locator('#advent-next').click()
+  await page.keyboard.press('ArrowRight')
+  assert.match(await page.locator('#advent-detail-date').innerText(), /12월 3일/)
+  for (let n = 0; n < 9; n++) await page.keyboard.press('ArrowRight')
+  assert.match(await page.locator('#advent-detail-date').innerText(), /12월 10일/)
+  assert.ok(await page.locator('#advent-next').isDisabled())
+  await page.keyboard.press('Escape')
+
+  // 오늘의 첫 읊조림으로 줄의 문도 열린다.
+  await page.locator('#btn-increase').click()
+  assert.match(await state(10), /is-open/)
+  assert.deepEqual(errors, [])
+})
+
+async function expectInView(page, selector) {
+  const box = await page.locator(selector).boundingBox()
+  assert.ok(box.x >= 0 && box.x + box.width <= page.viewportSize().width, `${selector} is off screen`)
+}
+
+test('the date strip is absent outside December', async (t) => {
+  const { page } = await setup(t, '?preview=on&advent-date=2026-11-28')
+  await page.locator('#advent-strip').waitFor({ state: 'attached' })
+  assert.ok(await page.locator('#advent-strip').isHidden())
+  assert.ok(await page.locator('.advent-tree').isHidden())
 })

@@ -162,7 +162,7 @@ test('picking a date in the verse calendar tells how many recited that verse', a
 
 test('snow also falls inside the Advent calendar', async (t) => {
   const s = await setup(t, '?preview=on&advent-date=2026-12-10&snow=on')
-  await s.page.locator('.snow-layer i').first().waitFor({ state: 'attached' })
+  await s.page.locator('.snow-layer canvas').waitFor({ state: 'attached' })
   await s.page.locator('#btn-stats').click()
   await s.page.locator('#btn-advent').click()
   assert.equal(await s.page.locator('#advent-dialog > .snow-layer i').count(), 14)
@@ -250,8 +250,15 @@ test('snow falls only when it is snowing, can be turned off, and never blocks ta
   s.snowing = true
   await s.page.locator('#snow-toggle').waitFor({ state: 'attached' })
   await s.page.reload()
-  await s.page.locator('.snow-layer i').first().waitFor({ state: 'attached' })
-  assert.equal(await s.page.locator('.snow-layer i').count(), 28)
+  await s.page.locator('.snow-layer canvas').waitFor({ state: 'attached' })
+  // 떨어진 눈이 바닥에 닿으면 그 자리에 쌓인다.
+  await s.page.waitForFunction(() => Number(document.querySelector('.snow-layer canvas').dataset.depth) > 0, null, { timeout: 15000 })
+  // 조작 영역 위에 눈 더미와 눈사람이 놓이고, 버튼을 가로막지 않는다.
+  assert.equal(await s.page.locator('.dock > .dock-snow .dock-snowman').count(), 1)
+  assert.equal(await s.page.locator('.dock-snow').evaluate((el) => getComputedStyle(el).pointerEvents), 'none')
+  // 글자 위에 눈이 쌓인다(애니메이션을 끝까지 돌려 확인).
+  await s.page.locator('#verse-body').evaluate((el) => el.getAnimations().forEach((a) => a.finish()))
+  assert.notEqual(await s.page.locator('#verse-body').evaluate((el) => getComputedStyle(el).textShadow), 'none')
   assert.equal(await s.page.locator('.snow-layer').evaluate((el) => getComputedStyle(el).pointerEvents), 'none')
   await s.page.locator('#btn-increase').click()
   assert.equal(await s.page.locator('#counter').innerText(), '1')
@@ -259,6 +266,8 @@ test('snow falls only when it is snowing, can be turned off, and never blocks ta
   await s.page.locator('#btn-stats').click()
   await s.page.locator('#snow-toggle').uncheck()
   assert.equal(await s.page.locator('.snow-layer').count(), 0)
+  assert.equal(await s.page.locator('#verse-body').evaluate((el) => getComputedStyle(el).textShadow), 'none')
+  assert.equal(await s.page.locator('.dock-snow').count(), 0)
   await s.page.reload()
   await s.page.locator('#snow-toggle').waitFor({ state: 'attached' })
   await s.page.waitForTimeout(1500)
@@ -285,7 +294,7 @@ test('the admin setting overrides the weather in both directions', async (t) => 
   s.mode = 'on'
   await s.page.locator('#snow-toggle').waitFor({ state: 'attached' })
   await s.page.reload()
-  await s.page.locator('.snow-layer i').first().waitFor({ state: 'attached' })
+  await s.page.locator('.snow-layer canvas').waitFor({ state: 'attached' })
   assert.equal(s.weather, 1) // 첫 접속(설정 없음) 때의 날씨 확인 한 번뿐
 
   s.mode = 'off'
@@ -299,7 +308,7 @@ test('the admin setting overrides the weather in both directions', async (t) => 
   // 설정을 읽지 못하면 날씨에 맡긴다.
   await s.page.route('**/rest/v1/settings*', (route) => route.fulfill({ status: 404, json: { message: 'no table' } }))
   await s.page.reload()
-  await s.page.locator('.snow-layer i').first().waitFor({ state: 'attached' })
+  await s.page.locator('.snow-layer canvas').waitFor({ state: 'attached' })
   assert.equal(s.weather, 2)
   assert.deepEqual(s.errors, [])
 })
