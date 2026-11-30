@@ -154,7 +154,6 @@
 .advent-piece p { margin-top: 8px; font-family: "Noto Serif KR", Georgia, serif; font-size: 14px; line-height: 1.7; word-break: keep-all; }
 .advent-piece-ref { display: block; margin-top: 6px; font-size: 12px; font-weight: 700; color: var(--badge-text); }
 .advent-piece-ref:empty { display: none; }
-.advent-piece.is-empty .advent-piece-icon { filter: grayscale(1); opacity: 0.35; }
 .advent-detail-text { margin-top: 18px; }
 
 /* 묵상을 펼친 채 이전 날·다음 날로 넘기는 버튼 */

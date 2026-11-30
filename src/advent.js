@@ -1,6 +1,6 @@
 // 어드벤트 캘린더(12월 1일~24일 + 성탄 메시지).
-// 그날 1회 이상 읊조리면 문이 열려 성탄 이야기의 조각 하나를 얻고, 100회 이상이면 별이 붙는다.
-// 별도 저장 없이 기기에 쌓인 일별 기록(counts)으로 판정한다.
+// 그날 1회 이상 읊조리거나 날짜를 눌러 보면 성탄 이야기의 조각 하나를 얻고, 100회 이상이면 별이 붙는다.
+// 읊조림은 기기에 쌓인 일별 기록(counts)으로, 눌러서 얻은 조각은 기기에 따로 저장해 판정한다.
 import './styles/advent.css'
 import { createElement, ChevronLeft, ChevronRight, X } from 'lucide'
 import { todayKey } from './storage.js'
@@ -9,6 +9,7 @@ import { previewing, previewOption } from './preview.js'
 import { ADVENT_QUESTIONS, ADVENT_PIECES, CHRISTMAS_MESSAGE } from './advent-content.js'
 
 const DOORS = ADVENT_QUESTIONS.length // 24
+const PICKED_KEY = 'haggadah.advent' // { 연도: [눌러서 조각을 얻은 날짜들] }
 
 // 미리보기에서는 ?advent-date=2026-12-10 으로 달력에 표시할 '오늘'을 바꿔 볼 수 있다.
 // 읊조림 기록은 언제나 실제 날짜에 저장된다.
@@ -41,18 +42,28 @@ export function initAdvent({ counter, showToast }) {
     return counter.stats().counts[key] || 0
   }
 
+  // 읊조리지 못한 날도 날짜를 눌러 보면 조각을 얻는다(이 기기에 저장).
+  let picked = {}
+  try { picked = JSON.parse(localStorage.getItem(PICKED_KEY)) || {} } catch { /* 빈 상태로 시작 */ }
+  const isPicked = (day, now) => Array.isArray(picked[now.year]) && picked[now.year].includes(day)
+  function pick(day, now) {
+    if (day > Math.min(DOORS, now.date) || isPicked(day, now)) return
+    picked[now.year] = [...(Array.isArray(picked[now.year]) ? picked[now.year] : []), day]
+    try { localStorage.setItem(PICKED_KEY, JSON.stringify(picked)) } catch { /* 이번 접속에만 적용 */ }
+  }
+
   function doorState(day, now) {
     if (day > now.date) return 'locked'
     const count = countOn(day, now)
     if (count >= GOAL) return 'star'
-    if (count >= 1) return 'open'
+    if (count >= 1 || isPicked(day, now)) return 'open'
     return day === now.date ? 'waiting' : 'missed'
   }
 
   function openedCount(now) {
     let opened = 0
     for (let day = 1; day <= Math.min(DOORS, now.date); day++) {
-      if (countOn(day, now) >= 1) opened++
+      if (countOn(day, now) >= 1 || isPicked(day, now)) opened++
     }
     return opened
   }
@@ -140,8 +151,8 @@ export function initAdvent({ counter, showToast }) {
   const STATE_LABEL = {
     star: () => t('100회를 채워 별을 받았어요', 'Completed 100 — star earned'),
     open: () => t('문이 열렸어요', 'Door opened'),
-    waiting: () => t('오늘 말씀을 읊조리면 열려요', 'Recite today’s verse to open'),
-    missed: () => t('함께하지 못한 날', 'Not opened that day'),
+    waiting: () => t('눌러서 오늘의 조각을 받아 보세요', 'Tap to collect today’s piece'),
+    missed: () => t('눌러서 조각을 받아 보세요', 'Tap to collect this piece'),
     locked: () => t('아직 열 수 없어요', 'Not yet available'),
   }
 
@@ -160,8 +171,8 @@ export function initAdvent({ counter, showToast }) {
     $('advent-close').setAttribute('aria-label', t('어드벤트 캘린더 닫기', 'Close Advent calendar'))
     $('advent-back').textContent = t('달력으로 돌아가기', 'Back to calendar')
     $('advent-note').textContent = t(
-      '그날 말씀을 한 번 읊조리면 문이 열려 성탄 이야기의 조각을 얻고, 100회를 채우면 별이 붙어요.',
-      'Recite the verse once that day to open its door and collect a piece of the Christmas story; reach 100 to earn a star.')
+      '날짜를 누르거나 그날 말씀을 읊조리면 성탄 이야기의 조각을 얻고, 100회를 채우면 별이 붙어요.',
+      'Tap a date or recite the verse that day to collect a piece of the Christmas story; reach 100 to earn a star.')
     const opened = openedCount(now)
     $('advent-summary').textContent = t(
       `성탄 이야기 ${DOORS}조각 가운데 ${opened}조각을 모았어요`, `${opened} of ${DOORS} pieces of the Christmas story collected`)
@@ -224,26 +235,19 @@ export function initAdvent({ counter, showToast }) {
       $('advent-detail-status').textContent = ''
       $('advent-detail-text').textContent = CHRISTMAS_MESSAGE[lang]
     } else {
+      // 날짜를 눌러 보면 읊조리지 못한 날의 조각도 얻는다.
+      pick(day, now)
       const state = doorState(day, now)
       const count = countOn(day, now)
-      $('advent-detail-status').textContent = state === 'missed' || state === 'waiting'
-        ? STATE_LABEL[state]()
-        : `${STATE_LABEL[state]()} · ${t(`${count}회`, `${count} recitation${count === 1 ? '' : 's'}`)}`
-      // 오늘의 묵상은 문을 연 뒤에 보여 주고, 지난 날의 묵상은 언제든 읽을 수 있다.
-      $('advent-detail-text').textContent = state === 'waiting'
-        ? t('오늘의 묵상이 문 뒤에서 기다리고 있어요.', 'Today’s reflection is waiting behind the door.')
-        : ADVENT_QUESTIONS[day - 1][lang]
-      // 조각은 문을 연 날에만 얻는다. 지난 날의 이야기는 읽을 수 있지만 조각 자리는 비어 있다.
-      const collected = state === 'open' || state === 'star'
-      $('advent-detail-piece').classList.toggle('is-empty', !collected)
-      $('advent-piece-icon').textContent = state === 'waiting' ? '🎁' : piece.icon
-      $('advent-piece-name').textContent = state === 'waiting'
-        ? t('오늘의 조각', 'Today’s piece')
-        : `${piece[lang]}${collected ? '' : t(' · 빈자리', ' · not collected')}`
-      $('advent-piece-line').textContent = state === 'waiting'
-        ? t('말씀을 한 번 읊조리면 성탄 이야기의 조각이 나타나요.', 'Recite the verse once to reveal a piece of the Christmas story.')
-        : piece.line[lang]
-      $('advent-piece-ref').textContent = state === 'waiting' ? '' : piece.ref[lang]
+      $('advent-detail-status').textContent = count >= 1
+        ? `${STATE_LABEL[state]()} · ${t(`${count}회`, `${count} recitation${count === 1 ? '' : 's'}`)}`
+        : t('조각을 모았어요', 'Piece collected')
+      $('advent-detail-text').textContent = ADVENT_QUESTIONS[day - 1][lang]
+      $('advent-piece-icon').textContent = piece.icon
+      $('advent-piece-name').textContent = piece[lang]
+      $('advent-piece-line').textContent = piece.line[lang]
+      $('advent-piece-ref').textContent = piece.ref[lang]
+      renderStrip()
     }
     renderTogether(day, now)
     doors.hidden = true

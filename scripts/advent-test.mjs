@@ -91,26 +91,32 @@ test('doors follow the daily record', async (t) => {
   await page.setViewportSize({ width: 375, height: 667 })
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/advent-doors.png` })
 
-  // 지난 날의 묵상은 참여하지 않았어도 읽을 수 있다.
+  // 읊조리지 못한 날도 날짜를 누르면 조각을 얻는다.
   await page.locator('.advent-door[data-day="3"]').click()
-  assert.match(await page.locator('#advent-detail-status').innerText(), /함께하지 못한 날/)
-  assert.match(await page.locator('#advent-piece-name').innerText(), /약속 · 빈자리/)
+  assert.match(await page.locator('#advent-detail-status').innerText(), /^조각을 모았어요$/)
+  assert.match(await page.locator('#advent-piece-name').innerText(), /^약속$/)
   assert.match(await page.locator('#advent-piece-ref').innerText(), /이사야 7:14/)
   assert.match(await page.locator('#advent-detail-text').innerText(), /기다리고 있는 일/)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/advent-detail.png` })
   await page.keyboard.press('Escape')
   assert.ok(await page.locator('#advent-doors').isVisible())
   assert.ok(await page.locator('.advent-door[data-day="3"]').evaluate((el) => el === document.activeElement))
+  assert.match(await state(3), /is-open/)
+  assert.match(await page.locator('#advent-summary').innerText(), /24조각 가운데 4조각/)
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('haggadah.advent'))), { 2026: [3] })
 
-  // 오늘의 묵상은 문을 열기 전에는 가려 둔다.
+  // 오늘도 읊조리기 전에 눌러서 조각을 얻을 수 있다.
   await page.locator('.advent-door[data-day="10"]').click()
-  assert.match(await page.locator('#advent-detail-text').innerText(), /문 뒤에서 기다리고/)
-  assert.match(await page.locator('#advent-piece-name').innerText(), /오늘의 조각/)
-  assert.equal(await page.locator('#advent-piece-ref').innerText(), '')
+  assert.match(await page.locator('#advent-detail-text').innerText(), /맡기지 못하고/)
+  assert.match(await page.locator('#advent-piece-name').innerText(), /^평화의 길$/)
   await page.locator('#advent-back').click()
   await page.keyboard.press('Escape')
   assert.equal(await page.locator('#advent-dialog').evaluate((el) => el.open), false)
   assert.ok(await page.locator('#btn-advent').evaluate((el) => el === document.activeElement))
+  // 눌러서 얻은 조각은 다시 접속해도 남아 있다.
+  await page.reload()
+  await page.locator('.advent-chip[data-day="3"] .advent-piece-mark').waitFor()
+  assert.equal(await page.locator('.advent-chip[data-day="4"] .advent-piece-mark').count(), 0)
   assert.deepEqual(errors, [])
 })
 
