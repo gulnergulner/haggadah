@@ -193,3 +193,10 @@
 
 /* 트리가 말씀 마지막 줄을 가리지 않도록 아래 자리를 비워 둔다(글자 크기는 자동으로 다시 맞춰진다). */
 body:has(.advent-tree:not([hidden])) .verse-main { padding-bottom: 62px; }
+
+/* 날짜 줄과 트리는 살며시 나타난다. */
+.advent-strip, .advent-tree { animation: advent-appear 0.35s ease-out both; }
+@keyframes advent-appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .advent-strip, .advent-tree { animation: none; }
+}

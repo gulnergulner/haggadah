@@ -1173,3 +1173,8 @@ body {
 [data-theme="midnight"] #calendar-achieved { color: #9edeb8; }
 [data-theme="midnight"] .calendar-day.is-achieved:not(.is-selected) { background: #26473f; color: #b6e8c8; }
 [data-theme="midnight"] body.background-flash { animation: none; }
+
+/* 어드벤트 날짜 줄·트리가 불러와지기 전에 그 자리를 미리 비워 둔다(main.js가 12월에만 켠다).
+   크기는 advent.css의 .advent-strip 높이, 트리용 말씀 아래 여백과 같아야 한다. */
+body.advent-reserved .verse-main { padding-bottom: 62px; }
+body.advent-reserved .dock { margin-top: 46px; }

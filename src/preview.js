@@ -24,8 +24,6 @@ export function release(names) {
   return added
 }
 
-export const allPreviewing = () => FEATURES.every((name) => enabled.includes(name))
-
 /** 이 기기에서 켜진 기능인지(미리보기 또는 관리자 공개). */
 export function previewing(feature) {
   return enabled.includes(feature)

@@ -16,7 +16,7 @@ import * as wakelock from './wakelock.js'
 import { initLeaderboard, restoreRankingShortcut } from './leaderboard.js'
 import { initShare } from './share.js'
 import { initVerseSpeech } from './speech.js'
-import { previewing, release, allPreviewing } from './preview.js'
+import { previewing, previewOption, release } from './preview.js'
 import { supabase, isConfigured } from './supabase.js'
 
 // 20/40/60/80회 짧은 피드백 메시지
@@ -712,19 +712,34 @@ const featureLoaders = {
   together: () => import('./together.js').then(({ initTogether }) => initTogether({ counter, showToast })),
   snow: () => import('./snow.js').then(({ initSnow }) => initSnow({ counter })),
 }
+// 지난 접속에서 확인한 공개 기능은 기억해 두었다가 바로 켠다(설정을 읽는 동안 화면이 뒤늦게 바뀌지 않게).
+const RELEASED_KEY = 'haggadah.features'
+try {
+  release(JSON.parse(localStorage.getItem(RELEASED_KEY)) || [])
+} catch { /* 기억한 값 없이 시작 */ }
+// 어드벤트 날짜 줄과 트리가 놓일 자리를 말씀을 처음 그릴 때부터 비워 둔다(advent.js가 채운 뒤 해제).
+const adventDay = /^\d{4}-\d{2}-\d{2}$/.test(previewOption('advent-date') || '') ? previewOption('advent-date') : todayKey()
+if (previewing('advent') && adventDay.slice(5, 7) === '12') document.body.classList.add('advent-reserved')
+
 // 기능을 불러오지 못해도 기존 화면은 그대로 동작한다.
-const startFeature = (feature) => featureLoaders[feature]().catch(() => {})
+const startFeature = (feature) => featureLoaders[feature]().catch(() => {
+  if (feature === 'advent') document.body.classList.remove('advent-reserved')
+})
 for (const feature of Object.keys(featureLoaders)) {
   if (previewing(feature)) startFeature(feature)
 }
-// 관리자 화면의 '새 기능 공개' 설정을 말씀 표시 뒤에 한 번 읽는다. 읽지 못하면 아무것도 켜지 않는다.
-if (isConfigured && !allPreviewing()) {
+// 관리자 화면의 '새 기능 공개' 설정을 말씀 표시 뒤에 한 번 읽는다. 읽지 못하면 기억한 값 그대로 둔다.
+// 새로 공개된 기능은 바로 켜고, 숨겨진 기능은 다음 접속부터 사라진다.
+if (isConfigured) {
   (window.requestIdleCallback || ((run) => setTimeout(run, 1200)))(async () => {
     try {
-      const { data } = await supabase.from('settings').select('value').eq('key', 'features').limit(1)
+      const { data, error } = await supabase.from('settings').select('value').eq('key', 'features').limit(1)
         .abortSignal(AbortSignal.timeout(5000))
+      if (error) return
       const value = data?.[0]?.value || {}
-      for (const feature of release(Object.keys(value).filter((name) => value[name] === true))) startFeature(feature)
+      const released = Object.keys(featureLoaders).filter((name) => value[name] === true)
+      try { localStorage.setItem(RELEASED_KEY, JSON.stringify(released)) } catch { /* 다음 접속에 다시 읽는다 */ }
+      for (const feature of release(released)) startFeature(feature)
     } catch { /* 공개 설정 없이 동작 */ }
   })
 }

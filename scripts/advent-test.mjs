@@ -2,13 +2,14 @@ import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright-core'
 
+// 시험용 날짜는 실제 날짜의 기록과 겹치지 않도록 지난해(2025년 12월)를 쓴다.
 const BASE = process.env.TEST_BASE_URL || 'http://localhost:5173'
 const SHOTS = process.env.TEST_SHOT_DIR
 let browser
 before(async () => { browser = await chromium.launch({ channel: 'msedge', headless: true }) })
 after(async () => { await browser?.close() })
 
-async function setup(t, query = '', { counts = {}, lang = 'ko', theme } = {}) {
+async function setup(t, query = '', { counts = {}, lang = 'ko', theme, features = null } = {}) {
   const context = await browser.newContext({ viewport: { width: 375, height: 667 } })
   t.after(() => context.close())
   const page = await context.newPage()
@@ -17,7 +18,7 @@ async function setup(t, query = '', { counts = {}, lang = 'ko', theme } = {}) {
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('request', (request) => requests.push(request.url()))
   await page.route('**/api/me', (route) => route.fulfill({ json: { loggedIn: false } }))
-  await page.route('**/rest/v1/settings*', (route) => route.fulfill({ json: [] }))
+  await page.route('**/rest/v1/settings*', (route) => route.fulfill({ json: features && route.request().url().includes('eq.features') ? [{ value: features }] : [] }))
   await page.route('**/api/together?*', (route) => route.fulfill({ json: { days: {}, participants: 0 } }))
   await page.route('**/api/weather', (route) => route.fulfill({ json: { snowing: false } }))
   await page.addInitScript(({ counts, lang, theme }) => {
@@ -37,7 +38,7 @@ async function setup(t, query = '', { counts = {}, lang = 'ko', theme } = {}) {
 }
 
 test('without the preview parameter nothing is loaded or shown', async (t) => {
-  const { page, errors, requests } = await setup(t, '?advent-date=2026-12-10')
+  const { page, errors, requests } = await setup(t, '?advent-date=2025-12-10')
   await page.locator('#btn-stats').click()
   await page.waitForTimeout(300)
   assert.equal(await page.locator('#btn-advent').count(), 0)
@@ -47,7 +48,7 @@ test('without the preview parameter nothing is loaded or shown', async (t) => {
 })
 
 test('preview is not remembered: without the parameter the next visit is the normal screen', async (t) => {
-  const { page } = await setup(t, '?preview=on&advent-date=2026-12-10')
+  const { page } = await setup(t, '?preview=on&advent-date=2025-12-10')
   await page.locator('#btn-advent').waitFor({ state: 'attached' })
   // 예전 버전이 저장해 둔 설정도 다시 켜지지 않는다.
   await page.evaluate(() => localStorage.setItem('haggadah.preview', 'on'))
@@ -67,8 +68,8 @@ test('outside December the entry stays hidden even in preview', async (t) => {
 })
 
 test('doors follow the daily record', async (t) => {
-  const counts = { '2026-12-01': 3, '2026-12-02': 100, '2026-12-05': 140 }
-  const { page, errors } = await setup(t, '?preview=on&advent-date=2026-12-10', { counts })
+  const counts = { '2025-12-01': 3, '2025-12-02': 100, '2025-12-05': 140 }
+  const { page, errors } = await setup(t, '?preview=on&advent-date=2025-12-10', { counts })
   await page.locator('#btn-advent').waitFor({ state: 'attached' })
   await page.locator('#btn-stats').click()
   assert.match(await page.locator('#btn-advent').innerText(), /3조각을 모았어요/)
@@ -103,7 +104,7 @@ test('doors follow the daily record', async (t) => {
   assert.ok(await page.locator('.advent-door[data-day="3"]').evaluate((el) => el === document.activeElement))
   assert.match(await state(3), /is-open/)
   assert.match(await page.locator('#advent-summary').innerText(), /24조각 가운데 4조각/)
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('haggadah.advent'))), { 2026: [3] })
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('haggadah.advent'))), { 2025: [3] })
 
   // 오늘도 읊조리기 전에 눌러서 조각을 얻을 수 있다.
   await page.locator('.advent-door[data-day="10"]').click()
@@ -121,7 +122,7 @@ test('doors follow the daily record', async (t) => {
 })
 
 test('the first recitation of the day opens the door and is saved under the real date', async (t) => {
-  const { page, errors } = await setup(t, '?preview=on&advent-date=2026-12-10')
+  const { page, errors } = await setup(t, '?preview=on&advent-date=2025-12-10')
   await page.locator('#btn-advent').waitFor({ state: 'attached' })
   await page.locator('#btn-increase').click()
   assert.match(await page.locator('#toast').innerText(), /12월 10일의 문이 열렸어요 · 평화의 길/)
@@ -145,7 +146,7 @@ test('the first recitation of the day opens the door and is saved under the real
 })
 
 test('Christmas message, English text, and the demo pattern', async (t) => {
-  const { page, errors } = await setup(t, '?preview=on&advent-date=2026-12-25&advent-demo=on', { lang: 'en', theme: 'midnight' })
+  const { page, errors } = await setup(t, '?preview=on&advent-date=2025-12-25&advent-demo=on', { lang: 'en', theme: 'midnight' })
   await page.locator('#btn-advent').waitFor({ state: 'attached' })
   await page.locator('#btn-stats').click()
   assert.match(await page.locator('#btn-advent').innerText(), /18 pieces collected/)
@@ -158,8 +159,8 @@ test('Christmas message, English text, and the demo pattern', async (t) => {
 })
 
 test('the date strip above the dock lists 1 to 24 and opens that day', async (t) => {
-  const counts = { '2026-12-01': 3, '2026-12-02': 100 }
-  const { page, errors } = await setup(t, '?preview=on&advent-date=2026-12-10&snow=on', { counts })
+  const counts = { '2025-12-01': 3, '2025-12-02': 100 }
+  const { page, errors } = await setup(t, '?preview=on&advent-date=2025-12-10&snow=on', { counts })
   await page.locator('#advent-strip .advent-chip').first().waitFor()
   assert.deepEqual(await page.locator('#advent-strip .advent-chip').evaluateAll((chips) => chips.map((chip) => chip.dataset.day)),
     Array.from({ length: 24 }, (_, i) => String(i + 1)))
@@ -225,4 +226,32 @@ test('the date strip is absent outside December', async (t) => {
   await page.locator('#advent-strip').waitFor({ state: 'attached' })
   assert.ok(await page.locator('#advent-strip').isHidden())
   assert.ok(await page.locator('.advent-tree').isHidden())
+})
+
+test('once released, the next visit lays out the Advent strip from the first paint', async (t) => {
+  const { page, errors } = await setup(t, '', { features: { advent: true } })
+  const december = await page.evaluate(() => new Date().getMonth() === 11)
+  if (!december) return t.skip('실제 날짜가 12월일 때만 확인한다')
+  // 첫 접속: 공개 설정을 읽은 뒤에 나타나고, 다음 접속을 위해 기억한다.
+  await page.locator('#advent-strip .advent-chip').first().waitFor()
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('haggadah.features'))), ['advent'])
+  const settled = await page.locator('.dock').boundingBox()
+  const settledFont = await page.locator('.verse-card').evaluate((el) => el.style.fontSize)
+
+  // 다음 접속: 날짜 줄 코드가 늦게 도착해도 조작 영역과 말씀 크기는 처음부터 제자리다.
+  await page.route('**/advent.js*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    return route.continue()
+  })
+  await page.reload()
+  await page.waitForFunction(() => /읊조려요/.test(document.getElementById('verse-body').innerText))
+  assert.equal(await page.locator('#advent-strip').count(), 0)
+  assert.ok(await page.evaluate(() => document.body.classList.contains('advent-reserved')))
+  assert.ok(Math.abs((await page.locator('.dock').boundingBox()).y - settled.y) <= 0.5)
+  assert.equal(await page.locator('.verse-card').evaluate((el) => el.style.fontSize), settledFont)
+  await page.locator('#advent-strip .advent-chip').first().waitFor()
+  assert.equal(await page.evaluate(() => document.body.classList.contains('advent-reserved')), false)
+  assert.ok(Math.abs((await page.locator('.dock').boundingBox()).y - settled.y) <= 0.5)
+  assert.equal(await page.locator('.verse-card').evaluate((el) => el.style.fontSize), settledFont)
+  assert.deepEqual(errors, [])
 })

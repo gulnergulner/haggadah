@@ -330,6 +330,8 @@ export function initAdvent({ counter, showToast }) {
     const now = season()
     strip.hidden = !now.active
     tree.hidden = !now.active
+    // 날짜 줄과 트리가 자리를 잡았으므로 미리 비워 둔 자리(main.js)를 돌려준다.
+    document.body.classList.remove('advent-reserved')
     if (!now.active) return
     strip.setAttribute('aria-label', t('어드벤트 캘린더', 'Advent calendar'))
     const states = Array.from({ length: DOORS }, (_, i) => doorState(i + 1, now))
