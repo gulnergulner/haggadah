@@ -46,15 +46,16 @@ test('without the preview parameter nothing is loaded or shown', async (t) => {
   assert.deepEqual(errors, [])
 })
 
-test('preview stays on across visits and turns off again', async (t) => {
+test('preview is not remembered: without the parameter the next visit is the normal screen', async (t) => {
   const { page } = await setup(t, '?preview=on&advent-date=2026-12-10')
   await page.locator('#btn-advent').waitFor({ state: 'attached' })
+  // 예전 버전이 저장해 둔 설정도 다시 켜지지 않는다.
+  await page.evaluate(() => localStorage.setItem('haggadah.preview', 'on'))
   await page.goto(`${BASE}/`)
-  await page.locator('#btn-advent').waitFor({ state: 'attached' })
-  await page.goto(`${BASE}/?preview=off`)
   await page.waitForFunction(() => /읊조려요/.test(document.getElementById('verse-body').innerText))
-  await page.waitForTimeout(300)
-  assert.equal(await page.locator('#btn-advent').count(), 0)
+  await page.waitForTimeout(1500)
+  assert.equal(await page.locator('#btn-advent, #advent-strip, .snow-layer').count(), 0)
+  assert.equal(await page.evaluate(() => localStorage.getItem('haggadah.preview')), null)
 })
 
 test('outside December the entry stays hidden even in preview', async (t) => {

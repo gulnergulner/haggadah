@@ -1,22 +1,19 @@
 // 공개 전 기능 미리보기와 관리자 공개.
-// 주소에 ?preview=on 을 붙여 접속한 기기에서만 켜지고(?preview=advent 처럼 기능별 지정 가능),
-// ?preview=off 로 끈다. 관리자 화면에서 공개한 기능은 모든 기기에서 켜진다(main.js).
+// 주소에 ?preview=on 을 붙인 접속에서만 켜지고(?preview=advent 처럼 기능별 지정 가능),
+// 기기에 기억하지 않으므로 파라미터 없이 접속하면 일반 화면이다.
+// 관리자 화면에서 공개한 기능은 모든 기기에서 켜진다(main.js).
 // 켜지지 않은 기능의 코드는 내려받지 않는다.
 const KEY = 'haggadah.preview'
 const FEATURES = ['advent', 'together', 'snow']
 
 const params = new URLSearchParams(location.search)
-const requested = params.get('preview')
-let saved = ''
+const requested = params.get('preview') || ''
+// 예전 버전이 기기에 저장해 둔 미리보기 설정을 지운다.
 try {
-  if (requested === 'off') localStorage.removeItem(KEY)
-  else if (requested) localStorage.setItem(KEY, requested)
-  saved = localStorage.getItem(KEY) || ''
-} catch {
-  // 저장소를 쓸 수 없으면 이번 접속의 주소만 따른다.
-  saved = requested && requested !== 'off' ? requested : ''
-}
-const enabled = saved === 'on' ? [...FEATURES] : saved.split(',').filter((name) => FEATURES.includes(name))
+  localStorage.removeItem(KEY)
+  for (const name of ['advent-date', 'advent-demo', 'snow']) sessionStorage.removeItem(`${KEY}.${name}`)
+} catch { /* 저장소를 쓸 수 없으면 지울 것도 없다 */ }
+const enabled = requested === 'on' ? [...FEATURES] : requested.split(',').filter((name) => FEATURES.includes(name))
 // 시험 값(?advent-date 등)은 미리보기를 켠 기기에서만 받는다. 정식 공개된 기능에는 적용하지 않는다.
 const testing = enabled.length > 0
 
@@ -34,15 +31,7 @@ export function previewing(feature) {
   return enabled.includes(feature)
 }
 
-/** 미리보기 전용 시험 값(?advent-date=2026-12-10 등). 탭을 닫을 때까지 유지된다. */
+/** 미리보기 전용 시험 값(?advent-date=2026-12-10 등). 주소에 적은 값만 적용된다. */
 export function previewOption(name) {
-  if (!testing) return null
-  const key = `${KEY}.${name}`
-  try {
-    const value = params.get(name)
-    if (value !== null) sessionStorage.setItem(key, value)
-    return sessionStorage.getItem(key)
-  } catch {
-    return params.get(name)
-  }
+  return testing ? params.get(name) : null
 }

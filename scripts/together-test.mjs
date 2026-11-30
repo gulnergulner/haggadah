@@ -282,7 +282,7 @@ test('no snow in clear weather; forced preview and reduced motion', async (t) =>
   await s.page.waitForTimeout(1500)
   assert.equal(s.weather, 1)
   assert.equal(await s.page.locator('.snow-layer').count(), 0)
-  await s.page.goto(`${BASE}/?snow=on`)
+  await s.page.goto(`${BASE}/?preview=snow&snow=on`)
   await s.page.locator('.snow-layer.is-still').waitFor({ state: 'attached' })
   assert.equal(await s.page.locator('.snow-layer i').count(), 0)
   assert.equal(s.weather, 1)

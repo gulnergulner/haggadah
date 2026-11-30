@@ -62,7 +62,6 @@ export const CHRISTMAS_MESSAGE = {
 // 성탄 이야기의 조각. 문을 연 날마다 한 조각씩 모여 24일에 성탄 장면이 완성된다.
 // 순서는 12월 1일~24일(예언 → 수태 고지 → 베들레헴 → 목자 → 동방박사 → 구유).
 // line은 그 구절의 성경 본문이다(한글 개역개정, 영문 NIV).
-// 8일(마태복음 1:20-21)만 본문을 받지 못해 내용을 풀어 쓴 한 줄이 들어 있다.
 export const ADVENT_PIECES = [
   { icon: '🕯️', ko: '빛', en: 'Light', ref: { ko: '이사야 9:2', en: 'Isaiah 9:2' },
     line: { ko: '흑암에 행하던 백성이 큰 빛을 보고 사망의 그늘진 땅에 거주하던 자에게 빛이 비치도다',
@@ -86,7 +85,8 @@ export const ADVENT_PIECES = [
     line: { ko: '마리아가 이르되 내 영혼이 주를 찬양하며 내 마음이 하나님 내 구주를 기뻐하였음은',
       en: 'And Mary said: “My soul glorifies the Lord and my spirit rejoices in God my Savior,' } },
   { icon: '🔨', ko: '요셉', en: 'Joseph', ref: { ko: '마태복음 1:20-21', en: 'Matthew 1:20-21' },
-    line: { ko: '요셉이 꿈에서 들은 말씀을 믿고 그대로 따릅니다.', en: 'Joseph trusts the word he hears in a dream and obeys.' } },
+    line: { ko: '이 일을 생각할 때에 주의 사자가 현몽하여 이르되 다윗의 자손 요셉아 네 아내 마리아 데려오기를 무서워하지 말라 그에게 잉태된 자는 성령으로 된 것이라 아들을 낳으리니 이름을 예수라 하라 이는 그가 자기 백성을 그들의 죄에서 구원할 자이심이라 하니라',
+      en: 'But after he had considered this, an angel of the Lord appeared to him in a dream and said, “Joseph son of David, do not be afraid to take Mary home as your wife, because what is conceived in her is from the Holy Spirit. She will give birth to a son, and you are to give him the name Jesus, because he will save his people from their sins.”' } },
   { icon: '🤝', ko: '임마누엘', en: 'Immanuel', ref: { ko: '마태복음 1:23', en: 'Matthew 1:23' },
     line: { ko: '보라 처녀가 잉태하여 아들을 낳을 것이요 그의 이름은 임마누엘이라 하리라 하셨으니 이를 번역한즉 하나님이 우리와 함께 계시다 함이라',
       en: '“The virgin will conceive and give birth to a son, and they will call him Immanuel” (which means “God with us”).' } },
