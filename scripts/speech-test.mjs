@@ -4,12 +4,15 @@ import { after, before, test } from 'node:test'
 import { chromium } from 'playwright-core'
 
 const BASE = process.env.TEST_BASE_URL || 'http://localhost:5173'
+const ANDROID_CHROME = 'Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+const ANDROID_KAKAOTALK = 'Mozilla/5.0 (Linux; Android 14; SM-S921N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 KAKAOTALK/25.10.0 (INAPP)'
+const ANDROID_WEBVIEW = 'Mozilla/5.0 (Linux; Android 14; SM-S921N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36'
 let browser
 before(async () => { browser = await chromium.launch({ channel: 'msedge', headless: true }) })
 after(async () => { await browser?.close() })
 
-async function setup(t, { supported = true, english = true, longEnglish = false, multiline = false, legacyFit = false, fallbackHighlight = false } = {}) {
-  const context = await browser.newContext({ viewport: { width: 320, height: 667 }, timezoneId: 'Asia/Seoul' })
+async function setup(t, { supported = true, english = true, longEnglish = false, multiline = false, legacyFit = false, fallbackHighlight = false, userAgent, androidVoices = false } = {}) {
+  const context = await browser.newContext({ viewport: { width: 320, height: 667 }, timezoneId: 'Asia/Seoul', ...(userAgent && { userAgent }) })
   t.after(() => context.close())
   const page = await context.newPage()
   await page.clock.install({ time: new Date('2026-09-06T08:00:00+09:00') })
@@ -18,7 +21,7 @@ async function setup(t, { supported = true, english = true, longEnglish = false,
     id: '2026-08-30', reference: '이전 말씀', reference_en: 'Previous reference',
     body_ko: '이전 본문', body_en: 'Previous English verse',
   }] }))
-  await page.addInitScript(({ supported, english, longEnglish, multiline, legacyFit, fallbackHighlight }) => {
+  await page.addInitScript(({ supported, english, longEnglish, multiline, legacyFit, fallbackHighlight, androidVoices }) => {
     if (!sessionStorage.getItem('speech-test-initialized')) {
       localStorage.clear()
       localStorage.setItem('haggadah.v1', JSON.stringify({ counts: {}, lang: 'en' }))
@@ -44,7 +47,10 @@ async function setup(t, { supported = true, english = true, longEnglish = false,
     if (supported) {
       window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text } }
       Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
-        getVoices: () => [
+        getVoices: () => androidVoices ? [
+          { lang: 'ko_KR', localService: true },
+          { lang: 'en_US', name: 'Android English', localService: true },
+        ] : [
           { lang: 'ko-KR' },
           { lang: 'en-US', name: 'Online English', localService: false },
           { lang: 'en-GB', name: 'Device English', localService: true },
@@ -58,7 +64,7 @@ async function setup(t, { supported = true, english = true, longEnglish = false,
       delete window.speechSynthesis
       delete window.SpeechSynthesisUtterance
     }
-  }, { supported, english, longEnglish, multiline, legacyFit, fallbackHighlight })
+  }, { supported, english, longEnglish, multiline, legacyFit, fallbackHighlight, androidVoices })
   await page.goto(BASE)
   return page
 }
@@ -407,4 +413,65 @@ test('preserves the previously saved font size for a verse with line breaks', as
     window.dispatchEvent(new Event('resize'))
   })
   assert.equal(await page.locator('#verse-body').evaluate((el) => getComputedStyle(el).fontSize), '14px')
+})
+
+test('Android Chrome: pause stops the engine and resume continues from the last word', async (t) => {
+  const page = await setup(t, { userAgent: ANDROID_CHROME, androidVoices: true })
+  const button = page.locator('#btn-verse-audio')
+  await button.click()
+  const voice = await page.evaluate(() => window.speechTest.utterances[0].voice?.name)
+  assert.equal(voice, 'Android English', 'voices reported as en_US are used')
+  await page.evaluate(() => {
+    const utterance = window.speechTest.utterances[0]
+    utterance.onboundary({ name: 'word', charIndex: utterance.text.indexOf('this'), charLength: 4 })
+  })
+  await button.click()
+  assert.equal(await button.innerText(), 'Resume')
+  // 안드로이드의 pause()는 발화를 끝내 버리므로 쓰지 않고, 끝난 발화의 알림이 상태를 바꾸지 않는다.
+  assert.equal(await page.evaluate(() => window.speechTest.paused), 0)
+  assert.equal(await page.evaluate(() => window.speechTest.canceled), 1)
+  await page.evaluate(() => window.speechTest.utterances[0].onerror({ error: 'interrupted' }))
+  assert.equal(await button.innerText(), 'Resume')
+  await button.click()
+  assert.equal(await button.innerText(), 'Pause')
+  assert.equal(await page.evaluate(() => window.speechTest.utterances[1].text), 'this day.')
+  // 이어 읽는 부분의 단어 위치도 말씀 전체 기준으로 맞춰 강조한다.
+  await page.evaluate(() => window.speechTest.utterances[1].onboundary({ name: 'word', charIndex: 5, charLength: 3 }))
+  assert.equal(await highlightedText(page), 'day')
+  await page.evaluate(() => window.speechTest.utterances[1].onend())
+  assert.equal(await button.innerText(), 'Listen')
+  await button.click()
+  assert.equal(await page.evaluate(() => window.speechTest.utterances[2].text), 'Deuteronomy 16:3. Remember this day.')
+})
+
+test('Android in-app browsers without speech offer to open the device browser in English', async (t) => {
+  for (const [userAgent, check] of [
+    // 카카오톡: 바깥 브라우저로 여는 카카오톡 주소에 현재 주소(lang=en)를 담는다.
+    [ANDROID_KAKAOTALK, (url) => {
+      assert.match(url, /^kakaotalk:\/\/web\/openExternal\?url=/)
+      assert.equal(new URL(decodeURIComponent(url.split('url=')[1])).searchParams.get('lang'), 'en')
+    }],
+    // 그 밖의 앱: 안드로이드 intent 주소로 기기 브라우저를 연다(요청 주소에는 # 뒤가 빠진다).
+    [ANDROID_WEBVIEW, (url) => assert.match(url, /^intent:\/\/127\.0\.0\.1:5233\/\?lang=en$/)],
+  ]) {
+    const page = await setup(t, { supported: false, userAgent })
+    const button = page.locator('#btn-verse-audio')
+    assert.equal(await button.innerText(), 'Listen in browser')
+    assert.ok(await button.isEnabled())
+    assert.ok(await page.locator('#verse-audio-rate').isDisabled())
+    const request = page.waitForEvent('request', (r) => /^(kakaotalk|intent):/.test(r.url()), { timeout: 3000 })
+    await button.click()
+    check((await request).url())
+  }
+})
+
+test('the lang parameter from the external browser switch shows English and is removed', async (t) => {
+  const page = await setup(t)
+  await page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem('haggadah.v1'))
+    localStorage.setItem('haggadah.v1', JSON.stringify({ ...data, lang: 'ko' }))
+  })
+  await page.goto(`${BASE}/?lang=en`)
+  await page.waitForFunction(() => document.querySelector('#verse-body').innerText === 'Remember this day.')
+  assert.equal(new URL(page.url()).searchParams.get('lang'), null)
 })

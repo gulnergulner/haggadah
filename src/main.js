@@ -68,6 +68,17 @@ themeSelect.addEventListener('change', () => {
 })
 
 const counter = createCounter()
+// 다른 브라우저로 넘어올 때 붙인 언어(?lang=en)를 적용하고 주소에서는 지운다(speech.js).
+{
+  const url = new URL(location.href)
+  const lang = url.searchParams.get('lang')
+  if (lang === 'en' || lang === 'ko') {
+    counter.setPref('lang', lang)
+    url.searchParams.delete('lang')
+    history.replaceState(history.state, '', url)
+  }
+}
+
 const verseSpeech = initVerseSpeech({
   container: $('verse-audio'),
   button: $('btn-verse-audio'),
