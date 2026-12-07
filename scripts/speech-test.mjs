@@ -475,3 +475,26 @@ test('the lang parameter from the external browser switch shows English and is r
   await page.waitForFunction(() => document.querySelector('#verse-body').innerText === 'Remember this day.')
   assert.equal(new URL(page.url()).searchParams.get('lang'), null)
 })
+
+test('verse ranges are read as "to" instead of "minus" and still highlight the shown text', async (t) => {
+  const page = await setup(t)
+  await page.evaluate(() => {
+    const cache = JSON.parse(localStorage.getItem('haggadah.verseCache'))
+    cache.data.referenceEn = 'Psalm 119:21-22'
+    cache.data.bodyEn = 'Verses 3–4 follow.'
+    localStorage.setItem('haggadah.verseCache', JSON.stringify(cache))
+  })
+  await page.reload()
+  await page.waitForFunction(() => document.querySelector('#verse-body').innerText === 'Verses 3–4 follow.')
+  const button = page.locator('#btn-verse-audio')
+  await button.click()
+  const text = await page.evaluate(() => window.speechTest.utterances.at(-1).text)
+  assert.equal(text, 'Psalm 119:21 to 22. Verses 3 to 4 follow.')
+  // 화면의 장·절은 그대로이고, 바꿔 읽은 뒤의 단어도 제자리에 강조된다.
+  assert.match(await page.locator('#verse-ref').innerText(), /Psalm 119:21-22/)
+  await page.evaluate(() => {
+    const utterance = window.speechTest.utterances.at(-1)
+    utterance.onboundary({ name: 'word', charIndex: utterance.text.indexOf('follow'), charLength: 6 })
+  })
+  assert.equal(await highlightedText(page), 'follow')
+})

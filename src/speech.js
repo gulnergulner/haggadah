@@ -14,6 +14,23 @@ function externalBrowserUrl() {
     + `S.browser_fallback_url=${encodeURIComponent(url.href)};end`
 }
 
+// 장·절 범위의 하이픈(21-22)을 음성 엔진이 '마이너스'로 읽지 않도록 'to'로 바꿔 읽는다.
+// map[i]는 읽는 글의 i번째 글자가 화면 글의 몇 번째 글자인지(단어 강조에 쓴다).
+const RANGE = /(\d)\s*[-‐‑–—]\s*(?=\d)/g
+export function speakable(text) {
+  let spoken = ''
+  const map = []
+  let last = 0
+  for (const match of text.matchAll(RANGE)) {
+    const dash = match.index + 1
+    for (let i = last; i < dash; i++) { spoken += text[i]; map.push(i) }
+    for (const char of ' to ') { spoken += char; map.push(dash) }
+    last = match.index + match[0].length
+  }
+  for (let i = last; i < text.length; i++) { spoken += text[i]; map.push(i) }
+  return { text: spoken, map }
+}
+
 export function initVerseSpeech({ container, button, referenceElement, bodyElement, speedSelect, savedSpeed, onSpeedChange, onError }) {
   const synth = window.speechSynthesis
   const supported = !!synth && typeof window.SpeechSynthesisUtterance === 'function'
@@ -22,8 +39,11 @@ export function initVerseSpeech({ container, button, referenceElement, bodyEleme
   let content = ''
   let state = 'idle'
   let request = 0
+  // 화면에 보이는 장·절과 본문, 그리고 실제로 읽는 글(speakable).
   let spokenReference = ''
   let spokenBody = ''
+  let readReference = { text: '', map: [] }
+  let readBody = { text: '', map: [] }
   // 지금 읽는 부분이 말씀의 몇 번째 글자부터인지, 마지막으로 읽은 단어가 어디서 시작하는지.
   let speakingFrom = 0
   let lastWord = 0
@@ -122,19 +142,22 @@ export function initVerseSpeech({ container, button, referenceElement, bodyEleme
     if (state !== 'playing' || (event.name && event.name !== 'word') || !Number.isInteger(event.charIndex)) return
     const charIndex = speakingFrom + event.charIndex
     lastWord = charIndex
-    const bodyStart = spokenReference ? spokenReference.length + 2 : 0
-    const isReference = !!spokenReference && charIndex < spokenReference.length
+    const bodyStart = spokenReference ? readReference.text.length + 2 : 0
+    const isReference = !!spokenReference && charIndex < readReference.text.length
+    const read = isReference ? readReference : readBody
     const offset = isReference ? charIndex : charIndex - bodyStart
     const phrase = isReference ? spokenReference : spokenBody
     const element = isReference ? referenceElement : bodyElement
-    if (offset < 0 || offset >= phrase.length) return
+    if (offset < 0 || offset >= read.text.length) return
     const fullText = element.textContent
     const phraseStart = fullText.indexOf(phrase)
     if (phraseStart < 0) return
-    const start = phraseStart + offset
-    const length = event.charLength > 0 ? event.charLength : (phrase.slice(offset).match(/^\S+/u)?.[0].length || 0)
+    const length = event.charLength > 0 ? event.charLength : (read.text.slice(offset).match(/^\S+/u)?.[0].length || 0)
     if (!length) return
-    const end = Math.min(phraseStart + phrase.length, start + length)
+    // 읽는 글의 위치를 화면 글의 위치로 바꾼다(바꿔 읽은 'to'는 하이픈 자리를 강조한다).
+    const start = phraseStart + read.map[offset]
+    const lastChar = read.map[Math.min(read.text.length, offset + length) - 1]
+    const end = Math.min(phraseStart + phrase.length, phraseStart + lastChar + 1)
     const range = textRange(element, start, end)
     if (!range) return
     activeRange = range
@@ -251,7 +274,9 @@ export function initVerseSpeech({ container, button, referenceElement, bodyEleme
     update({ visible, body, reference }) {
       const nextBody = visible ? body?.trim() || '' : ''
       const nextReference = nextBody ? reference?.trim() || '' : ''
-      const next = nextBody ? [nextReference, nextBody].filter(Boolean).join('. ') : ''
+      readReference = speakable(nextReference)
+      readBody = speakable(nextBody)
+      const next = nextBody ? [readReference.text, readBody.text].filter(Boolean).join('. ') : ''
       if (next !== content) stop()
       content = next
       spokenBody = nextBody
