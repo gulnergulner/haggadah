@@ -255,3 +255,27 @@ test('once released, the next visit lays out the Advent strip from the first pai
   assert.equal(await page.locator('.verse-card').evaluate((el) => el.style.fontSize), settledFont)
   assert.deepEqual(errors, [])
 })
+
+test('the date strip centres today, follows rotation, and leaves a user scroll alone', async (t) => {
+  const { page, errors } = await setup(t, '?preview=on&advent-date=2025-12-12')
+  await page.locator('.advent-chip[aria-current="date"]').waitFor()
+  const offCentre = () => page.evaluate(() => {
+    const strip = document.getElementById('advent-strip').getBoundingClientRect()
+    const chip = document.querySelector('.advent-chip[aria-current="date"]').getBoundingClientRect()
+    return Math.abs(chip.left + chip.width / 2 - (strip.left + strip.width / 2))
+  })
+  assert.ok(await offCentre() <= 1, 'today is centred on first paint')
+  await page.setViewportSize({ width: 667, height: 375 })
+  await page.waitForFunction(() => {
+    const strip = document.getElementById('advent-strip').getBoundingClientRect()
+    const chip = document.querySelector('.advent-chip[aria-current="date"]').getBoundingClientRect()
+    return Math.abs(chip.left + chip.width / 2 - (strip.left + strip.width / 2)) <= 1
+  })
+  // 직접 넘겨 본 뒤에는 화면 크기가 바뀌어도 위치를 그대로 둔다.
+  await page.locator('#advent-strip').dispatchEvent('pointerdown')
+  await page.evaluate(() => { document.getElementById('advent-strip').scrollLeft = 0 })
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.waitForTimeout(200)
+  assert.equal(await page.evaluate(() => document.getElementById('advent-strip').scrollLeft), 0)
+  assert.deepEqual(errors, [])
+})

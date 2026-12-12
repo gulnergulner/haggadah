@@ -305,6 +305,24 @@ export function initAdvent({ counter, showToast }) {
   strip.className = 'advent-strip'
   document.querySelector('.dock').before(strip)
   let stripSignature = ''
+  let stripDay = 0
+  let stripTouched = false // 사용자가 직접 넘겨 본 뒤에는 위치를 빼앗지 않는다.
+
+  // 오늘(지난 뒤에는 마지막) 날짜를 날짜 줄 가운데로 옮긴다.
+  function centerToday() {
+    if (stripTouched || strip.hidden || !strip.clientWidth) return
+    const current = strip.querySelector('[aria-current="date"]') || strip.lastElementChild
+    if (!current) return
+    const offset = current.getBoundingClientRect().left - strip.getBoundingClientRect().left
+    strip.scrollLeft += offset - (strip.clientWidth - current.offsetWidth) / 2
+  }
+  for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown']) {
+    strip.addEventListener(type, () => { stripTouched = true }, { passive: true })
+  }
+  // 처음 자리를 잡을 때, 화면이 돌아가거나 크기가 바뀔 때, 글꼴이 늦게 들어올 때도 다시 맞춘다.
+  if ('ResizeObserver' in window) new ResizeObserver(() => centerToday()).observe(strip)
+  window.addEventListener('load', () => centerToday())
+  document.fonts?.ready.then(() => centerToday())
 
   // 날짜 줄 오른쪽 위에 서는 성탄 트리(장식용, 조작을 가로막지 않는다). 눈이 오면 가지에 눈이 얹힌다.
   const tree = document.createElement('div')
@@ -337,8 +355,9 @@ export function initAdvent({ counter, showToast }) {
     const states = Array.from({ length: DOORS }, (_, i) => doorState(i + 1, now))
     const signature = `${now.today}|${counter.getPref('lang')}|${states.join()}`
     if (signature === stripSignature) return
-    const first = !stripSignature
     stripSignature = signature
+    // 날짜가 바뀌면(자정을 넘겨 다시 열었을 때 등) 새 오늘로 다시 가운데 맞춘다.
+    if (now.today !== stripDay) { stripDay = now.today; stripTouched = false }
     strip.replaceChildren(...states.map((state, i) => {
       const day = i + 1
       const button = document.createElement('button')
@@ -357,11 +376,8 @@ export function initAdvent({ counter, showToast }) {
         + (collected ? `, ${ADVENT_PIECES[i][counter.getPref('lang') === 'ko' ? 'ko' : 'en']}` : ''))
       return button
     }))
-    // 처음 표시할 때 오늘 날짜가 가운데 오도록 옮긴다.
-    if (first) {
-      const current = strip.querySelector('[aria-current="date"]') || strip.lastElementChild
-      strip.scrollLeft = current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2
-    }
+    centerToday()
+    requestAnimationFrame(() => centerToday())
   }
   strip.addEventListener('click', (event) => {
     const button = event.target.closest('button[data-day]')
