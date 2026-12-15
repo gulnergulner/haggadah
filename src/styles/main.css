@@ -203,6 +203,7 @@ body {
   font-size: 14px;
   font-weight: 700;
 }
+.verse-audio-repeat { grid-column: 1; justify-self: end; }
 .verse-audio-btn:hover:not(:disabled) { background: #e4e7ff; }
 .verse-audio-btn:focus-visible { outline: 2px solid var(--badge-text); outline-offset: 2px; }
 .verse-audio-btn:disabled { opacity: 0.5; cursor: default; }

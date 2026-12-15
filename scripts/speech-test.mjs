@@ -119,6 +119,23 @@ test('plays, pauses and resumes the English verse without starting a new utteran
   assert.equal(await button.innerText(), 'Listen')
 })
 
+test('repeat reads the whole verse again until switched off', async (t) => {
+  const page = await setup(t)
+  const repeat = page.getByRole('checkbox', { name: 'Repeat' })
+  assert.equal(await repeat.isChecked(), false)
+  await page.locator('#btn-verse-audio').click()
+  await repeat.check()
+  const finish = () => page.evaluate(() => window.speechTest.utterances.at(-1).onend())
+  await finish()
+  await finish()
+  const readings = await page.evaluate(() => window.speechTest.utterances.map(item => item.text))
+  assert.deepEqual(readings, Array(3).fill('Deuteronomy 16:3. Remember this day.'))
+  await repeat.uncheck()
+  await finish()
+  assert.equal(await page.locator('#btn-verse-audio').innerText(), 'Listen')
+  assert.equal(await page.evaluate(() => window.speechTest.utterances.length), 3)
+})
+
 test('changing language or verse stops playback without changing the count', async (t) => {
   const page = await setup(t)
   const button = page.locator('#btn-verse-audio')

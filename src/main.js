@@ -84,6 +84,7 @@ const verseSpeech = initVerseSpeech({
   button: $('btn-verse-audio'),
   referenceElement: $('verse-ref'),
   bodyElement: $('verse-body'),
+  repeatInput: $('verse-audio-repeat'),
   speedSelect: $('verse-audio-rate'),
   savedSpeed: counter.getPref('speechRate'),
   onSpeedChange: (speed) => counter.setPref('speechRate', speed),

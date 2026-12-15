@@ -31,7 +31,7 @@ export function speakable(text) {
   return { text: spoken, map }
 }
 
-export function initVerseSpeech({ container, button, referenceElement, bodyElement, speedSelect, savedSpeed, onSpeedChange, onError }) {
+export function initVerseSpeech({ container, button, referenceElement, bodyElement, repeatInput, speedSelect, savedSpeed, onSpeedChange, onError }) {
   const synth = window.speechSynthesis
   const supported = !!synth && typeof window.SpeechSynthesisUtterance === 'function'
     && typeof synth.pause === 'function' && typeof synth.resume === 'function'
@@ -55,6 +55,7 @@ export function initVerseSpeech({ container, button, referenceElement, bodyEleme
     ? String(savedSpeed) : '1'
 
   function render() {
+    repeatInput.disabled = !supported || !content
     if (canOpenBrowser) {
       button.replaceChildren(
         createElement(Volume2, { width: 16, height: 16, 'stroke-width': 2, 'aria-hidden': 'true', focusable: 'false' }),
@@ -200,8 +201,9 @@ export function initVerseSpeech({ container, button, referenceElement, bodyEleme
       }
       utterance.onend = () => {
         if (id !== request) return
-        state = 'idle'
         clearHighlight()
+        if (state === 'playing' && repeatInput.checked) return play()
+        state = 'idle'
         render()
       }
       utterance.onerror = (event) => {
