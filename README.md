@@ -144,6 +144,21 @@ PostgreSQL 경로를 자동으로 찾지 못하면 `PG_BIN`을 `initdb`와 `pg_c
 "카카오로 기록 지키기" 또는 100회 완료 카드에서 로그인하면 기록이 병합·백업되고,
 다른 기기·하루핑과 이어진다. 쓰기는 조작 종료 3초 후/화면 이탈 시에만 발생한다.
 
+## 신년 말씀카드
+
+12월 31일부터 1월 31일까지 새해의 말씀카드를 **한 해에 한 장** 뽑는다. 말씀 화면 아래 안내 줄
+(뽑기 전에만 표시)이나 '나의 말씀 여정'에서 열며, 기간이 지나도 뽑은 카드는 여정에서 연도별로 다시 본다.
+
+- 공개: 관리자 화면 **새 기능 공개 → 신년 말씀카드**. 공개 전에는
+  `?preview=newyear&newyear-date=2027-01-01`로 확인한다. 날짜를 지정해 뽑은 카드는 저장하지 않는다.
+- 보관: 비로그인 카드는 기기(`haggadah.newyear`)에만 남고, 카카오로 연결하면 계정에 보관한다.
+  서버는 `HarupingUser.haggadah`의 `newYearCards`에 `{ "2027": "psa-23-1" }` 형식으로 저장한다(DB 변경 불필요).
+  계정에 그해 카드가 이미 있으면 먼저 보관한 카드를 유지한다.
+- 말씀: [src/newyear-content.js](src/newyear-content.js). 한글 개역개정, 영문 BSB.
+  카드 `id`가 저장되므로 공개 후에는 바꾸거나 지우지 않는다.
+
+검증: `node --test scripts/newyear-test.mjs scripts/newyear-db-test.mjs` (개발 서버 실행 필요, DB는 임시 로컬 PostgreSQL).
+
 ## 도메인을 Vercel로 전환
 
 1. Vercel 프로젝트 → **Settings → Domains** → `haggadah.godagent.net` 추가.

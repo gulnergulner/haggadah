@@ -20,6 +20,8 @@ let counter = null
 let onChange = null
 let pushTimer = null
 let loginPending = false
+let accountId = null
+let newYearCards = {}
 const loginButtons = ['btn-stats-kakao', 'btn-done-sync', 'btn-leaderboard-login']
 
 function showLoginProgress(message = '카카오 로그인 진행 중…') {
@@ -65,6 +67,34 @@ export function getNickname() {
   return nickname
 }
 
+/** 계정을 구분하는 익명 id (비로그인 시 null) */
+export function getAccountId() {
+  return accountId
+}
+
+/** 접속할 때 서버에서 받은 신년 말씀카드 { 연도: 카드 id } */
+export function getNewYearCards() {
+  return newYearCards
+}
+
+/** 카드를 계정에 보관하고 서버에 보관된 카드 전체를 돌려준다. 그해 카드가 이미 있으면 기존 카드가 유지된다. */
+export async function saveNewYearCard(year, card) {
+  const res = await fetch('/api/newyear-card', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ year, card }),
+    signal: AbortSignal.timeout(8000),
+  })
+  if (!res.ok) throw new Error(`카드 보관 실패 (${res.status})`)
+  newYearCards = (await res.json()).cards
+  return newYearCards
+}
+
+// 나중에 불러오는 기능(신년 말씀카드)에 로그인 상태가 정해졌거나 바뀌었음을 알린다.
+function announceAccount() {
+  document.dispatchEvent(new CustomEvent('haggadah:account'))
+}
+
 export function initSync(opts) {
   if (!SYNC_ENABLED) return
   counter = opts.counter
@@ -88,7 +118,10 @@ export function initSync(opts) {
       nickname = me.nickname ?? null
       harupingXp = loggedIn && typeof me.harupingXp === 'number' ? me.harupingXp : 0
       xpReady = true
+      accountId = loggedIn ? me.trophyCacheId ?? null : null
+      newYearCards = (loggedIn && me.haggadah?.newYearCards) || {}
       opts.onUser?.(loggedIn, justLoggedIn, me.trophyCacheId)
+      announceAccount()
       if (loggedIn) {
         const changed = counter.mergeRemote(me.haggadah || null)
         if (changed) onChange?.()
@@ -99,6 +132,7 @@ export function initSync(opts) {
       // 오프라인/로컬 개발 등 — 비로그인·로컬 XP 기준으로 표시
       xpReady = true
       opts.onUser?.(false, false)
+      announceAccount()
     })
     .finally(() => { if (justLoggedIn) clearLoginProgress() })
 
@@ -142,6 +176,9 @@ export async function logout() {
   loggedIn = false
   nickname = null
   harupingXp = 0
+  accountId = null
+  newYearCards = {}
+  announceAccount()
 }
 
 // 조작이 멈춘 뒤 PUSH_DELAY_MS 후 저장 (연타 중에는 쓰기 없음)

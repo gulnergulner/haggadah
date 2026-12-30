@@ -46,13 +46,28 @@ export async function getUser(id) {
   return rows[0] ?? null
 }
 
-export async function saveHaggadah(id, data) {
-  const sql = getSql()
+/** 읊조림 기록을 통째로 바꾸되, 같은 컬럼에 보관한 신년 말씀카드는 남긴다. */
+export async function saveHaggadah(id, data, sql = getSql()) {
   await sql`
     UPDATE "HarupingUser"
-    SET haggadah = ${sql.json(data)}, "updatedAt" = now()
+    SET haggadah = ${sql.json(data)}::jsonb
+          || jsonb_strip_nulls(jsonb_build_object('newYearCards', haggadah->'newYearCards')),
+        "updatedAt" = now()
     WHERE id = ${id}
   `
+}
+
+/** 그해의 카드가 없을 때만 보관하고, 보관된 카드 전체 { 연도: 카드 id }를 돌려준다. */
+export async function saveNewYearCard(id, year, card, sql = getSql()) {
+  const rows = await sql`
+    UPDATE "HarupingUser"
+    SET haggadah = haggadah || jsonb_build_object('newYearCards',
+          ${sql.json({ [year]: card })}::jsonb || COALESCE(haggadah->'newYearCards', '{}'::jsonb)),
+        "updatedAt" = now()
+    WHERE id = ${id}
+    RETURNING haggadah->'newYearCards' AS cards
+  `
+  return rows[0]?.cards ?? null
 }
 
 /** 누적 읊조림 상위 50명과 로그인 사용자의 순위. 원본 ID/개인 기록은 반환하지 않는다. */

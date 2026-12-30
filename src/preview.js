@@ -4,7 +4,7 @@
 // 관리자 화면에서 공개한 기능은 모든 기기에서 켜진다(main.js).
 // 켜지지 않은 기능의 코드는 내려받지 않는다.
 const KEY = 'haggadah.preview'
-const FEATURES = ['advent', 'together', 'snow']
+const FEATURES = ['advent', 'together', 'snow', 'newyear']
 
 const params = new URLSearchParams(location.search)
 const requested = params.get('preview') || ''

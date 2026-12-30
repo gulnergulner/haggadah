@@ -158,7 +158,7 @@ $('snow-mode').addEventListener('change', async (e) => {
 
 // ---------- 새 기능 공개 (settings 테이블의 'features') ----------
 const featureOptions = [...document.querySelectorAll('input[name="feature"]')]
-const FEATURE_NAMES = { advent: '어드벤트 캘린더', together: '함께 읊조리기', snow: '눈 내리는 배경' }
+const FEATURE_NAMES = { advent: '어드벤트 캘린더', together: '함께 읊조리기', snow: '눈 내리는 배경', newyear: '신년 말씀카드' }
 let savedFeatures = {}
 
 function showFeatureStatus(message, isError = false) {

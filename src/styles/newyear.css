@@ -1,0 +1,100 @@
+/* 신년 말씀카드 — 카드는 테마와 관계없이 같은 색을 쓰고, 나머지는 테마 색상 변수를 따른다. */
+
+/* 말씀 화면 아래 안내 줄. 12월 31일에는 어드벤트 날짜 줄 아래, 조작 영역 바로 위에 놓인다. */
+.newyear-banner {
+  order: 1;
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  width: calc(100% - 32px);
+  max-width: 480px;
+  margin: 0 auto 8px;
+  border: 1px solid #d9b45f;
+  border-radius: 14px;
+  background: color-mix(in srgb, #e9b949 22%, var(--card-bg));
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+}
+.newyear-banner ~ .dock { order: 2; }
+.newyear-banner:focus-visible { outline: 2px solid var(--badge-text); outline-offset: 2px; }
+.newyear-banner:not([hidden]) ~ .dock .advent-tree { bottom: calc(100% + 93px); }
+
+#newyear-title { margin-top: 12px; font-size: 22px; font-weight: 750; letter-spacing: -0.04em; word-break: keep-all; }
+
+.newyear-years { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.newyear-years button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--card-line);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.newyear-years button[aria-pressed="true"] { background: var(--badge-bg); border-color: var(--badge-text); color: var(--badge-text); }
+
+/* 부채꼴로 펼친 카드 뒷면 */
+.newyear-deck { display: flex; justify-content: center; height: 196px; padding-top: 34px; }
+.newyear-back {
+  flex: 0 0 84px;
+  height: 126px;
+  margin: 0 -15px;
+  border: 1px solid #e3c477;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 40%, #3d4f8f, #232f5e);
+  box-shadow: inset 0 0 0 4px #232f5e, inset 0 0 0 5px rgb(227 196 119 / 60%), 0 4px 12px rgb(20 26 50 / 28%);
+  color: #f0d48c;
+  font-size: 26px;
+  transform: translateY(calc(var(--slot) * var(--slot) * 5px)) rotate(calc(var(--slot) * 7deg));
+  transition: transform 0.25s ease;
+}
+.newyear-dialog .newyear-back:disabled { opacity: 1; }
+.newyear-back:is(:hover, :focus-visible):not(:disabled) {
+  z-index: 1;
+  transform: translateY(calc(var(--slot) * var(--slot) * 5px - 12px)) rotate(calc(var(--slot) * 7deg));
+}
+.newyear-back.is-picked { z-index: 2; transform: translateY(-14px) scale(1.12); transition-duration: 0.5s; }
+
+/* 펼친 카드 */
+.newyear-card {
+  margin-top: 18px;
+  padding: 28px 22px;
+  border: 1px solid #d9b45f;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #fffdf6, #f8edd2);
+  box-shadow: inset 0 0 0 5px #fffaf0, inset 0 0 0 6px rgb(200 150 46 / 45%), 0 8px 24px rgb(80 60 20 / 16%);
+  color: #33291a;
+  text-align: center;
+  animation: newyear-flip 0.6s ease-out;
+}
+.newyear-card:focus { outline: none; }
+.newyear-card-year { color: #8a6114; font-size: 14px; font-weight: 700; letter-spacing: 0.18em; }
+.newyear-card p {
+  margin: 14px 0 18px;
+  font-family: "Noto Serif KR", Georgia, serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.8;
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+.newyear-card strong { color: #7a5510; font-size: 14px; }
+@keyframes newyear-flip { from { transform: perspective(900px) rotateY(90deg); } }
+
+.newyear-status { margin-top: 16px; color: var(--text-soft); font-size: 13px; line-height: 1.6; text-align: center; word-break: keep-all; }
+
+@media (max-width: 360px) {
+  .newyear-back { flex-basis: 74px; height: 112px; }
+  .newyear-card { padding: 24px 16px; }
+  .newyear-card p { font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .newyear-card { animation: none; }
+  .newyear-back { transition: none; }
+}

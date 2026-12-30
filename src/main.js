@@ -18,6 +18,7 @@ import { initShare } from './share.js'
 import { initVerseSpeech } from './speech.js'
 import { previewing, previewOption, release } from './preview.js'
 import { supabase, isConfigured } from './supabase.js'
+import { newYearSeason, loadCards } from './newyear-state.js'
 
 // 20/40/60/80회 짧은 피드백 메시지
 const MILESTONE_MSGS = {
@@ -723,6 +724,7 @@ const featureLoaders = {
   advent: () => import('./advent.js').then(({ initAdvent }) => initAdvent({ counter, showToast })),
   together: () => import('./together.js').then(({ initTogether }) => initTogether({ counter, showToast })),
   snow: () => import('./snow.js').then(({ initSnow }) => initSnow({ counter })),
+  newyear: () => import('./newyear.js').then(({ initNewYear }) => initNewYear({ counter, showToast })),
 }
 // 지난 접속에서 확인한 공개 기능은 기억해 두었다가 바로 켠다(설정을 읽는 동안 화면이 뒤늦게 바뀌지 않게).
 const RELEASED_KEY = 'haggadah.features'
@@ -732,10 +734,16 @@ try {
 // 어드벤트 날짜 줄과 트리가 놓일 자리를 말씀을 처음 그릴 때부터 비워 둔다(advent.js가 채운 뒤 해제).
 const adventDay = /^\d{4}-\d{2}-\d{2}$/.test(previewOption('advent-date') || '') ? previewOption('advent-date') : todayKey()
 if (previewing('advent') && adventDay.slice(5, 7) === '12') document.body.classList.add('advent-reserved')
+// 신년 말씀카드 안내 줄도 아직 뽑지 않은 기간에는 자리를 비워 둔다(newyear.js가 채운 뒤 해제).
+const newYearDay = previewOption('newyear-date')
+const newYear = newYearSeason(/^\d{4}-\d{2}-\d{2}$/.test(newYearDay || '') ? newYearDay : todayKey())
+if (previewing('newyear') && newYear.active && (newYearDay || !loadCards().cards[newYear.year])) {
+  document.body.classList.add('newyear-reserved')
+}
 
 // 기능을 불러오지 못해도 기존 화면은 그대로 동작한다.
 const startFeature = (feature) => featureLoaders[feature]().catch(() => {
-  if (feature === 'advent') document.body.classList.remove('advent-reserved')
+  if (feature === 'advent' || feature === 'newyear') document.body.classList.remove(`${feature}-reserved`)
 })
 for (const feature of Object.keys(featureLoaders)) {
   if (previewing(feature)) startFeature(feature)

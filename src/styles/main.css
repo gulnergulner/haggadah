@@ -1179,3 +1179,6 @@ body {
    크기는 advent.css의 .advent-strip 높이, 트리용 말씀 아래 여백과 같아야 한다. */
 body.advent-reserved .verse-main { padding-bottom: 62px; }
 body.advent-reserved .dock { margin-top: 46px; }
+/* 신년 말씀카드 안내 줄의 자리(newyear.css의 .newyear-banner 높이와 같아야 한다). */
+body.newyear-reserved .dock { margin-top: 48px; }
+body.advent-reserved.newyear-reserved .dock { margin-top: 94px; }
