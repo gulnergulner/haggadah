@@ -331,3 +331,43 @@ test('the admin switch turns the feature on and off for members', async (t) => {
   await member.waitForTimeout(1500)
   assert.equal(await member.locator('#newyear-banner, #btn-newyear').count(), 0)
 })
+
+test('a page left open shows the feature after release, on return and while being watched', async (t) => {
+  for (const how of ['return', 'watching']) {
+    const context = await browser.newContext({ viewport: { width: 375, height: 667 }, timezoneId: 'Asia/Seoul' })
+    t.after(() => context.close())
+    const page = await context.newPage()
+    await page.clock.install({ time: new Date('2026-12-31T22:00:00+09:00') })
+    let features = {}
+    let reads = 0
+    let status = 200
+    await page.route(/supabase\.co\//, (route) => {
+      if (!route.request().url().includes('eq.features')) return route.fulfill({ json: [] })
+      reads++
+      return route.fulfill({ status, json: status === 200 ? [{ value: features }] : { message: 'x' } })
+    })
+    await page.route('**/api/**', (route) => route.fulfill({ json: { loggedIn: false } }))
+    const until = async (count) => { for (let i = 0; i < 50 && reads < count; i++) await page.waitForTimeout(50); assert.equal(reads, count) }
+    await page.goto(`${BASE}/`)
+    await page.clock.runFor(1500)
+    await until(1)
+    const back = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await back() // 방금 확인했으므로 다시 읽지 않는다.
+    await page.waitForTimeout(200)
+    assert.equal(reads, 1)
+    await page.locator('#btn-increase').click()
+    const next = async () => { await page.clock.runFor(how === 'return' ? 11000 : 121000); if (how === 'return') await back() }
+    status = 500 // 읽지 못해도 화면은 그대로이고 다음에 다시 확인한다.
+    await next()
+    await until(2)
+    status = 200
+    features = { newyear: true }
+    await next()
+    await page.locator('#newyear-banner').waitFor({ timeout: 5000 })
+    assert.equal(reads, 3)
+    assert.equal(await page.locator('#counter').innerText(), '1')
+    await next()
+    await until(4)
+    assert.equal(await page.locator('.newyear-banner').count(), 1)
+  }
+})

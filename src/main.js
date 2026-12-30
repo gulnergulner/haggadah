@@ -748,20 +748,31 @@ const startFeature = (feature) => featureLoaders[feature]().catch(() => {
 for (const feature of Object.keys(featureLoaders)) {
   if (previewing(feature)) startFeature(feature)
 }
-// 관리자 화면의 '새 기능 공개' 설정을 말씀 표시 뒤에 한 번 읽는다. 읽지 못하면 기억한 값 그대로 둔다.
+// 관리자 화면의 '새 기능 공개' 설정을 말씀 표시 뒤에 읽는다. 읽지 못하면 기억한 값 그대로 둔다.
 // 새로 공개된 기능은 바로 켜고, 숨겨진 기능은 다음 접속부터 사라진다.
+// 화면을 열어 둔 성도에게도 새로 고침 없이 나타나도록, 화면에 돌아올 때와 보고 있는 동안 2분마다 다시 확인한다.
+const RELEASE_CHECK_MS = 2 * 60 * 1000
+const RELEASE_CHECK_GAP_MS = 10 * 1000 // 앱을 빠르게 오갈 때 반복해서 읽지 않는다.
+let releaseCheckedAt = -Infinity
+async function checkReleased() {
+  if (document.visibilityState !== 'visible' || performance.now() - releaseCheckedAt < RELEASE_CHECK_GAP_MS) return
+  releaseCheckedAt = performance.now()
+  try {
+    const { data, error } = await supabase.from('settings').select('value').eq('key', 'features').limit(1)
+      .abortSignal(AbortSignal.timeout(5000))
+    if (error) return
+    const value = data?.[0]?.value || {}
+    const released = Object.keys(featureLoaders).filter((name) => value[name] === true)
+    try { localStorage.setItem(RELEASED_KEY, JSON.stringify(released)) } catch { /* 다음 접속에 다시 읽는다 */ }
+    for (const feature of release(released)) startFeature(feature)
+  } catch { /* 공개 설정 없이 동작 */ }
+}
 if (isConfigured) {
-  (window.requestIdleCallback || ((run) => setTimeout(run, 1200)))(async () => {
-    try {
-      const { data, error } = await supabase.from('settings').select('value').eq('key', 'features').limit(1)
-        .abortSignal(AbortSignal.timeout(5000))
-      if (error) return
-      const value = data?.[0]?.value || {}
-      const released = Object.keys(featureLoaders).filter((name) => value[name] === true)
-      try { localStorage.setItem(RELEASED_KEY, JSON.stringify(released)) } catch { /* 다음 접속에 다시 읽는다 */ }
-      for (const feature of release(released)) startFeature(feature)
-    } catch { /* 공개 설정 없이 동작 */ }
-  })
+  (window.requestIdleCallback || ((run) => setTimeout(run, 1200)))(checkReleased)
+  document.addEventListener('visibilitychange', checkReleased)
+  window.addEventListener('pageshow', (event) => { if (event.persisted) checkReleased() })
+  window.addEventListener('online', checkReleased)
+  setInterval(checkReleased, RELEASE_CHECK_MS)
 }
 
 // ---------- 화면 꺼짐 방지 (버튼 없이 첫 조작 시 자동 활성화) ----------
