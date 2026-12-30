@@ -2,6 +2,7 @@
 // 테이블 public."HarupingUser": id(카카오 id) PK, nickname, state(하루핑), haggadah(하가다)
 // - transaction pooler(6543, pgbouncer) → prepare: false 필수
 import postgres from 'postgres'
+import { GIFT_XP, REDRAW_COST } from '../../src/newyear-state.js'
 
 let sqlClient = null
 
@@ -46,33 +47,48 @@ export async function getUser(id) {
   return rows[0] ?? null
 }
 
-/** 읊조림 기록을 통째로 바꾸되, 같은 컬럼에 보관한 신년 말씀카드는 남긴다. */
+/** 읊조림 기록을 통째로 바꾸되, 같은 컬럼에 보관한 신년 말씀카드와 쓴 XP는 남긴다. */
 export async function saveHaggadah(id, data, sql = getSql()) {
   await sql`
     UPDATE "HarupingUser"
     SET haggadah = ${sql.json(data)}::jsonb
-          || jsonb_strip_nulls(jsonb_build_object('newYearCards', haggadah->'newYearCards')),
+          || jsonb_strip_nulls(jsonb_build_object(
+            'newYearCards', haggadah->'newYearCards', 'pointsSpent', haggadah->'pointsSpent')),
         "updatedAt" = now()
     WHERE id = ${id}
   `
 }
 
 /**
- * 그해의 카드가 없거나 보관된 카드가 replace일 때만 저장하고, 보관된 카드 전체 { 연도: 카드 id }를 돌려준다.
- * 다른 기기에서 그사이 바꾼 카드는 덮지 않는다.
+ * 신년 말씀카드를 보관하고 { cards: { 연도: [카드 id, …] }, pointsSpent }를 돌려준다.
+ * - 그해의 카드가 없으면 첫 카드로 보관한다.
+ * - 다시 뽑기(redraw)이고 아직 없는 카드이며 XP가 충분하면 REDRAW_COST를 쓰고 카드를 더한다.
+ * - 그 밖에는 아무것도 바꾸지 않는다. 같은 요청을 다시 보내도 두 번 쓰이지 않는다.
+ * 사용할 수 있는 XP = 하가다 XP(journey.js의 haggadahXp와 같은 식) + 하루핑 XP + 첫 뽑기 선물 − 쓴 XP. 누적 XP 자체는 줄이지 않는다.
+ * 확인과 차감이 한 문장이라 동시에 요청해도 가진 XP보다 많이 쓰이지 않는다.
  */
-export async function saveNewYearCard(id, year, card, replace = null, sql = getSql()) {
+export async function saveNewYearCard(id, year, card, redraw = false, sql = getSql()) {
+  const num = (value) => sql`(CASE WHEN jsonb_typeof(${value}) = 'number' THEN (${value})::text::numeric ELSE 0 END)`
+  const spent = num(sql`haggadah->'pointsSpent'`)
+  const points = sql`(${num(sql`haggadah->'total'`)} + ${num(sql`haggadah->'achievedDays'`)} * 100
+    + ${num(sql`state->'xpTotal'`)} + ${GIFT_XP}::int - ${spent})` // 다시 뽑는 사람은 보관한 카드가 있으므로 선물을 받은 상태다.
+  const saved = sql`haggadah->'newYearCards'->${String(year)}::text`
+  // 한 해에 한 장만 두던 형식("psa-23-1")은 목록으로 읽는다.
+  const list = sql`(CASE jsonb_typeof(${saved}) WHEN 'array' THEN ${saved} WHEN 'string' THEN jsonb_build_array(${saved}) ELSE '[]'::jsonb END)`
+  const added = sql`jsonb_build_object('newYearCards', COALESCE(haggadah->'newYearCards', '{}'::jsonb)
+    || jsonb_build_object(${String(year)}::text, ${list} || to_jsonb(${card}::text)))`
   const rows = await sql`
     UPDATE "HarupingUser"
-    SET haggadah = haggadah || jsonb_build_object('newYearCards',
-          CASE WHEN haggadah->'newYearCards'->>${String(year)}::text = ${replace}::text
-            THEN (haggadah->'newYearCards') || ${sql.json({ [year]: card })}::jsonb
-            ELSE ${sql.json({ [year]: card })}::jsonb || COALESCE(haggadah->'newYearCards', '{}'::jsonb) END),
+    SET haggadah = CASE
+          WHEN ${list} = '[]'::jsonb THEN haggadah || ${added}
+          WHEN ${redraw}::boolean AND NOT ${list} @> to_jsonb(${card}::text) AND ${points} >= ${REDRAW_COST}::int
+            THEN haggadah || ${added} || jsonb_build_object('pointsSpent', ${spent} + ${REDRAW_COST}::int)
+          ELSE haggadah END,
         "updatedAt" = now()
     WHERE id = ${id}
-    RETURNING haggadah->'newYearCards' AS cards
+    RETURNING haggadah->'newYearCards' AS cards, ${spent} AS spent
   `
-  return rows[0]?.cards ?? null
+  return rows[0] ? { cards: rows[0].cards, pointsSpent: Number(rows[0].spent) } : null
 }
 
 /** 누적 읊조림 상위 50명과 로그인 사용자의 순위. 원본 ID/개인 기록은 반환하지 않는다. */

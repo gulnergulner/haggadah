@@ -18,7 +18,7 @@ import { initShare } from './share.js'
 import { initVerseSpeech } from './speech.js'
 import { previewing, previewOption, release } from './preview.js'
 import { supabase, isConfigured } from './supabase.js'
-import { newYearSeason, loadCards } from './newyear-state.js'
+import { newYearSeason, loadCards, drawAfterLogin, linkProgress } from './newyear-state.js'
 
 // 20/40/60/80회 짧은 피드백 메시지
 const MILESTONE_MSGS = {
@@ -697,6 +697,7 @@ function renderSyncUI() {
 renderSyncUI()
 sync.initSync({
   counter,
+  returnProgress: drawAfterLogin.pending() ? linkProgress('returning', counter.getPref('lang')) : undefined,
   onChange: () => renderCount(counter.get()), // 서버 기록 병합 후 화면 갱신
   onUser: (user, justLoggedIn, cacheId) => {
     restoreRankingShortcut(user && cacheId)
@@ -734,10 +735,10 @@ try {
 // 어드벤트 날짜 줄과 트리가 놓일 자리를 말씀을 처음 그릴 때부터 비워 둔다(advent.js가 채운 뒤 해제).
 const adventDay = /^\d{4}-\d{2}-\d{2}$/.test(previewOption('advent-date') || '') ? previewOption('advent-date') : todayKey()
 if (previewing('advent') && adventDay.slice(5, 7) === '12') document.body.classList.add('advent-reserved')
-// 신년 말씀카드 안내 줄도 아직 뽑지 않은 기간에는 자리를 비워 둔다(newyear.js가 채운 뒤 해제).
+// 신년 말씀카드 안내 줄도 아직 뽑지 않았거나 카카오를 연계하지 않은 동안에는 자리를 비워 둔다(newyear.js가 채운 뒤 해제).
 const newYearDay = previewOption('newyear-date')
 const newYear = newYearSeason(/^\d{4}-\d{2}-\d{2}$/.test(newYearDay || '') ? newYearDay : todayKey())
-if (previewing('newyear') && newYear.active && (newYearDay || !loadCards().cards[newYear.year])) {
+if (previewing('newyear') && newYear.active && (newYearDay || !loadCards().owner || !loadCards().cards[newYear.year])) {
   document.body.classList.add('newyear-reserved')
 }
 

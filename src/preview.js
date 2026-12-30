@@ -6,7 +6,18 @@
 const KEY = 'haggadah.preview'
 const FEATURES = ['advent', 'together', 'snow', 'newyear']
 
-const params = new URLSearchParams(location.search)
+// 카카오 로그인을 다녀오면 주소의 미리보기 값이 사라지므로, 돌아온 접속에서 한 번만 되살린다.
+const RETURN_KEY = 'haggadah.previewReturn'
+function readParams() {
+  const current = new URLSearchParams(location.search)
+  try {
+    const saved = sessionStorage.getItem(RETURN_KEY)
+    sessionStorage.removeItem(RETURN_KEY)
+    if (saved && current.has('login')) return new URLSearchParams(saved)
+  } catch { /* 저장소를 쓸 수 없으면 주소 그대로 */ }
+  return current
+}
+const params = readParams()
 const requested = params.get('preview') || ''
 // 예전 버전이 기기에 저장해 둔 미리보기 설정을 지운다.
 try {
@@ -16,6 +27,12 @@ try {
 const enabled = requested === 'on' ? [...FEATURES] : requested.split(',').filter((name) => FEATURES.includes(name))
 // 시험 값(?advent-date 등)은 미리보기를 켠 기기에서만 받는다. 정식 공개된 기능에는 적용하지 않는다.
 const testing = enabled.length > 0
+
+/** 로그인하러 떠나기 직전에 부른다. 미리보기로 접속했을 때만 기억한다. */
+export function keepPreviewForLogin() {
+  if (!requested) return
+  try { sessionStorage.setItem(RETURN_KEY, params.toString()) } catch { /* 돌아오면 일반 화면 */ }
+}
 
 /** 관리자가 공개한 기능을 켠다. 새로 켜진 기능 이름을 돌려준다. */
 export function release(names) {

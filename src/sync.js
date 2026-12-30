@@ -7,6 +7,8 @@
 // - 접속 시: 세션이 있으면 서버 기록을 읽어 로컬과 병합(일자별 큰 값 채택) 후 반영
 // - 이후: 조작이 멈춘 뒤 3초 / 화면 이탈 시에만 저장
 
+import { keepPreviewForLogin } from './preview.js'
+
 export const SYNC_ENABLED = true
 
 const PUSH_DELAY_MS = 3000
@@ -22,9 +24,11 @@ let pushTimer = null
 let loginPending = false
 let accountId = null
 let newYearCards = {}
+let pointsSpent = 0
 const loginButtons = ['btn-stats-kakao', 'btn-done-sync', 'btn-leaderboard-login']
 
-function showLoginProgress(message = '카카오 로그인 진행 중…') {
+function showLoginProgress({ message = '카카오 로그인 진행 중…', hint = '잠시만 기다려 주세요.' } = {}) {
+  document.getElementById('login-progress-hint').textContent = hint
   document.getElementById('login-progress-message').textContent = message
   document.getElementById('login-progress').hidden = false
   for (const id of loginButtons) {
@@ -72,21 +76,43 @@ export function getAccountId() {
   return accountId
 }
 
-/** 접속할 때 서버에서 받은 신년 말씀카드 { 연도: 카드 id } */
+/** 접속할 때 서버에서 받은 신년 말씀카드 { 연도: [카드 id, …] } */
 export function getNewYearCards() {
   return newYearCards
 }
 
-/** 카드를 계정에 보관하고 서버에 보관된 카드 전체를 돌려준다. 그해 카드가 replace와 다르면 기존 카드가 유지된다. */
-export async function saveNewYearCard(year, card, replace) {
+/** 다시 뽑기 등에 지금까지 쓴 XP. 레벨을 정하는 누적 XP는 줄지 않는다. */
+export function getPointsSpent() {
+  return pointsSpent
+}
+
+/** 하루핑 XP와 쓴 XP를 다시 읽는다. 값이 바뀌었으면 true. */
+export async function refreshXp() {
+  try {
+    const res = await fetch('/api/me', { cache: 'no-store', signal: AbortSignal.timeout(8000) })
+    const me = res.ok ? await res.json() : null
+    if (!me?.loggedIn || !loggedIn || me.trophyCacheId !== accountId) return false
+    const before = harupingXp - pointsSpent
+    harupingXp = typeof me.harupingXp === 'number' ? me.harupingXp : 0
+    pointsSpent = me.haggadah?.pointsSpent || 0
+    return harupingXp - pointsSpent !== before
+  } catch {
+    return false
+  }
+}
+
+/** 카드를 계정에 보관하고 서버에 보관된 카드 전체를 돌려준다. redraw면 XP를 쓰고 카드를 더한다. XP가 부족하면 더해지지 않는다. */
+export async function saveNewYearCard(year, card, redraw = false) {
   const res = await fetch('/api/newyear-card', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ year, card, replace }),
+    body: JSON.stringify({ year, card, redraw }),
     signal: AbortSignal.timeout(8000),
   })
   if (!res.ok) throw new Error(`카드 보관 실패 (${res.status})`)
-  newYearCards = (await res.json()).cards
+  const saved = await res.json()
+  newYearCards = saved.cards
+  pointsSpent = saved.pointsSpent || 0
   return newYearCards
 }
 
@@ -103,7 +129,7 @@ export function initSync(opts) {
   // 카카오 로그인에서 돌아온 경우 URL 정리 + 실패 안내
   const params = new URLSearchParams(location.search)
   const justLoggedIn = params.get('login') === 'ok'
-  if (justLoggedIn) showLoginProgress('카카오 로그인 확인 중…')
+  if (justLoggedIn) showLoginProgress({ message: '카카오 로그인 확인 중…', ...opts.returnProgress })
   if (params.has('login')) {
     const failed = params.get('login') === 'failed'
     history.replaceState(null, '', location.pathname)
@@ -120,6 +146,7 @@ export function initSync(opts) {
       xpReady = true
       accountId = loggedIn ? me.trophyCacheId ?? null : null
       newYearCards = (loggedIn && me.haggadah?.newYearCards) || {}
+      pointsSpent = (loggedIn && me.haggadah?.pointsSpent) || 0
       opts.onUser?.(loggedIn, justLoggedIn, me.trophyCacheId)
       announceAccount()
       if (loggedIn) {
@@ -142,10 +169,12 @@ export function initSync(opts) {
   })
 }
 
-export function login() {
+/** progress: 진행 표시에 쓸 문구 { message, hint } (생략하면 기본 문구) */
+export function login(progress) {
   if (loginPending) return
   loginPending = true
-  showLoginProgress()
+  showLoginProgress(progress)
+  keepPreviewForLogin()
   // 메시지가 한 프레임 그려진 뒤 페이지를 이동한다.
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (loginPending) location.href = '/api/auth/kakao'
@@ -178,6 +207,7 @@ export async function logout() {
   harupingXp = 0
   accountId = null
   newYearCards = {}
+  pointsSpent = 0
   announceAccount()
 }
 

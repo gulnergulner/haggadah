@@ -26,17 +26,17 @@ test('cards are complete and the season runs from Dec 31 to Jan 31', () => {
 test('card API requires login, validates input, and hides database errors', async () => {
   const call = async (body, { method = 'PUT', uid = 'user', at = '2026-12-31T00:00:00+09:00', save } = {}) => {
     const res = { headers: {}, setHeader(k, v) { this.headers[k] = v }, status(c) { this.code = c; return this }, json(d) { this.data = d; return this } }
-    await createNewYearCardHandler({ session: () => uid, now: () => Date.parse(at), save: save || (async (id, year, card) => ({ [year]: card })) })({ method, body }, res)
+    await createNewYearCardHandler({ session: () => uid, now: () => Date.parse(at), save: save || (async (id, year, card) => ({ cards: { [year]: card }, pointsSpent: 0 })) })({ method, body }, res)
     assert.equal(res.headers['Cache-Control'], 'no-store')
     return res
   }
   const card = NEW_YEAR_CARDS[0].id
-  assert.deepEqual((await call({ year: 2027, card })).data, { cards: { 2027: card } })
+  assert.deepEqual((await call({ year: 2027, card })).data, { cards: { 2027: card }, pointsSpent: 0 })
   assert.equal((await call({ year: 2027, card }, { uid: null })).code, 401)
   assert.equal((await call({ year: 2027, card }, { method: 'GET' })).code, 405)
   assert.equal((await call({ year: 2027, card }, { at: '2026-11-30T23:59:59+09:00' })).code, 400)
   assert.equal((await call({ year: 2027, card }, { at: '2028-06-01T00:00:00+09:00' })).code, 200)
-  for (const body of [undefined, {}, { year: 2028, card }, { year: '2027', card }, { year: 2027, card: 'nope' }, { year: 2027, card: [card] }, { year: 2027, card, replace: 'nope' }]) {
+  for (const body of [undefined, {}, { year: 2028, card }, { year: '2027', card }, { year: 2027, card: 'nope' }, { year: 2027, card: [card] }, { year: 2027, card, redraw: 'yes' }]) {
     assert.equal((await call(body)).code, 400)
   }
   assert.equal((await call({ year: 2027, card }, { save: async () => null })).code, 404)
@@ -46,24 +46,37 @@ test('card API requires login, validates input, and hides database errors', asyn
 })
 
 async function setup(t, { query = '?preview=newyear', at = '2027-01-01T09:00:00+09:00', account = null, cards = {}, local = null,
-  lang = 'ko', theme, features = null, width = 375 } = {}) {
+  lang = 'ko', theme, features = null, width = 375,
+  xp = 0, spent = 0, total = 0, days = 0 } = {}) {
   const context = await browser.newContext({ viewport: { width, height: 667 }, timezoneId: 'Asia/Seoul' })
   t.after(() => context.close())
   const page = await context.newPage()
   await page.clock.setFixedTime(new Date(at))
-  const s = { page, errors: [], puts: [], account, cards: { ...cards }, code: 200, requests: [] }
+  const s = { page, errors: [], puts: [], account, cards: { ...cards }, code: 200, requests: [], spent }
   page.on('pageerror', (error) => s.errors.push(error.message))
   page.on('request', (request) => s.requests.push(request.url()))
   await page.route('**/api/me', (route) => route.fulfill({ json: s.account
-    ? { loggedIn: true, trophyCacheId: s.account, nickname: '말씀새싹', haggadah: { counts: {}, newYearCards: s.cards } }
+    ? { loggedIn: true, trophyCacheId: s.account, nickname: '말씀새싹', harupingXp: xp + (s.earned || 0),
+      haggadah: { counts: {}, total, achievedDays: days, bestStreak: 0, newYearCards: s.cards, pointsSpent: s.spent } }
     : { loggedIn: false } }))
+  // 기본값은 카카오 화면에서 연계를 취소하고 돌아오는 경우
+  await page.route('**/api/auth/kakao', (route) => {
+    s.logins = (s.logins || 0) + 1
+    if (s.connectAs) s.account = s.connectAs
+    return route.fulfill({ status: 302, headers: { Location: `${BASE}/?login=${s.connectAs ? 'ok' : 'failed'}` } })
+  })
   await page.route('**/api/auth/logout', (route) => { s.account = null; return route.fulfill({ json: { ok: true } }) })
   await page.route('**/api/haggadah-state', (route) => route.fulfill({ json: { ok: true } }))
   await page.route('**/api/newyear-card', (route) => {
     const body = route.request().postDataJSON()
     s.puts.push(body)
-    if (s.code === 200 && (!s.cards[body.year] || s.cards[body.year] === body.replace)) s.cards = { ...s.cards, [body.year]: body.card }
-    return route.fulfill({ status: s.code, json: s.code === 200 ? { cards: s.cards } : { error: 'x' } })
+    if (s.code === 200) {
+      const list = [].concat(s.cards[body.year] || [])
+      const paid = list.length > 0 && body.redraw && !list.includes(body.card) && total + days * 100 + xp + (s.earned || 0) + 100 - s.spent >= 100
+      if (paid) s.spent += 100
+      if (paid || !list.length) s.cards = { ...s.cards, [body.year]: [...list, body.card] }
+    }
+    return route.fulfill({ status: s.code, json: s.code === 200 ? { cards: s.cards, pointsSpent: s.spent } : { error: 'x' } })
   })
   await page.route('**/api/together?*', (route) => route.fulfill({ json: { days: {}, participants: 0 } }))
   await page.route('**/api/weather', (route) => route.fulfill({ json: { snowing: false } }))
@@ -88,6 +101,10 @@ async function setup(t, { query = '?preview=newyear', at = '2027-01-01T09:00:00+
   s.local = () => page.evaluate(() => JSON.parse(localStorage.getItem('haggadah.newyear')))
   s.text = (id) => page.locator(`#${id}`).innerText()
   s.ready = () => page.locator('#btn-newyear').waitFor({ state: 'attached' })
+  s.openDeck = async () => {
+    await page.locator('#newyear-banner').click()
+    await page.locator('.newyear-back:not(:disabled)').first().waitFor()
+  }
   s.pick = async (n = 0) => {
     await page.locator('.newyear-back:not(:disabled)').nth(n).click()
     await page.locator('#newyear-card').waitFor()
@@ -108,11 +125,11 @@ test('nothing is loaded or shown until released', async (t) => {
 
 test('released by the admin: a guest draws one card, and it stays on this device', async (t) => {
   const s = await setup(t, { query: '', features: { newyear: true } })
-  await s.page.locator('#newyear-banner').click()
+  await s.openDeck()
   assert.equal(await s.page.locator('.newyear-back').count(), 5)
   if (SHOTS) await s.page.screenshot({ path: `${SHOTS}/newyear-deck.png` })
   await s.pick(2)
-  const { cards: { 2027: id } } = await s.local()
+  const { cards: { 2027: [id] } } = await s.local()
   const card = NEW_YEAR_CARDS.find((item) => item.id === id)
   assert.equal(await s.text('newyear-card-text'), card.ko)
   assert.equal(await s.text('newyear-card-ref'), card.ref.ko)
@@ -121,11 +138,12 @@ test('released by the admin: a guest draws one card, and it stays on this device
   await s.page.waitForTimeout(700)
   if (SHOTS) await s.page.screenshot({ path: `${SHOTS}/newyear-card.png` })
   await s.page.keyboard.press('Escape')
-  assert.ok(await s.page.locator('#newyear-banner').isHidden())
-  await s.page.waitForFunction(() => document.activeElement.id === 'btn-stats', null, { timeout: 3000 })
+  // 연계하지 않은 동안에는 뽑은 뒤에도 하단 안내가 남는다.
+  assert.ok(await s.page.locator('#newyear-banner').isVisible())
+  await s.page.waitForFunction(() => document.activeElement.id === 'newyear-banner', null, { timeout: 3000 })
   await s.visit()
   await s.ready()
-  assert.ok(await s.page.locator('#newyear-banner').isHidden())
+  assert.ok(await s.page.locator('#newyear-banner').isVisible())
   await s.page.locator('#btn-stats').click()
   await s.page.locator('#btn-newyear').click()
   assert.equal(await s.text('newyear-card-text'), card.ko)
@@ -137,16 +155,13 @@ test('released by the admin: a guest draws one card, and it stays on this device
 test('the login button starts Kakao login, and the guest card is saved after returning', async (t) => {
   const s = await setup(t, { local: { owner: null, cards: { 2027: 'psa-23-1' } } })
   await s.ready()
-  await s.page.route('**/api/auth/kakao', (route) => {
-    s.account = 'A'
-    return route.fulfill({ status: 302, headers: { Location: `${BASE}/?login=ok&preview=newyear` } })
-  })
+  s.connectAs = 'A'
   await s.page.locator('#btn-stats').click()
   await s.page.locator('#btn-newyear').click()
   await s.page.locator('#btn-newyear-login').click()
   await s.toast('카카오 계정에 보관했어요')
-  assert.deepEqual(s.puts, [{ year: 2027, card: 'psa-23-1' }])
-  assert.deepEqual(await s.local(), { owner: 'A', cards: { 2027: 'psa-23-1' }, replaces: {} })
+  assert.deepEqual(s.puts, [{ year: 2027, card: 'psa-23-1', redraw: false }])
+  assert.deepEqual(await s.local(), { owner: 'A', cards: { 2027: ['psa-23-1'] } })
   await s.page.locator('#btn-stats').click()
   await s.page.locator('#btn-newyear').click()
   assert.match(await s.text('newyear-status'), /계정에 보관했어요/)
@@ -174,22 +189,22 @@ test('a member’s card follows the account to a new device, also after the seas
 test('the card saved first wins, both on login and on a simultaneous draw', async (t) => {
   const s = await setup(t, { account: 'A', cards: { 2027: 'mat-6-33' }, local: { owner: null, cards: { 2027: 'psa-23-1' } } })
   await s.toast('먼저 보관해 둔')
-  assert.deepEqual((await s.local()).cards, { 2027: 'mat-6-33' })
+  assert.deepEqual((await s.local()).cards, { 2027: ['mat-6-33'] })
   assert.deepEqual(s.puts, [])
 
   const other = await setup(t, { account: 'A' })
-  await other.page.locator('#newyear-banner').click()
+  await other.openDeck()
   other.cards = { 2027: 'mat-6-33' } // 다른 기기에서 먼저 뽑았다.
   await other.pick()
   assert.match(await other.text('newyear-card-text'), /먼저 그의 나라와/)
-  assert.deepEqual((await other.local()).cards, { 2027: 'mat-6-33' })
+  assert.deepEqual((await other.local()).cards, { 2027: ['mat-6-33'] })
   assert.deepEqual([...s.errors, ...other.errors], [])
 })
 
 test('a failed save keeps the card and can be retried', async (t) => {
   const s = await setup(t, { account: 'A' })
   s.code = 500
-  await s.page.locator('#newyear-banner').click()
+  await s.openDeck()
   await s.pick()
   const drawn = (await s.local()).cards
   assert.match(await s.text('newyear-status'), /아직 계정에 보관하지 못했어요/)
@@ -201,75 +216,163 @@ test('a failed save keeps the card and can be retried', async (t) => {
   assert.deepEqual(s.errors, [])
 })
 
-test('a guest can draw again or keep the current card, and the last one stays', async (t) => {
+test('a guest is asked to connect before drawing again', async (t) => {
   const s = await setup(t)
-  await s.page.locator('#newyear-banner').click()
-  assert.ok(await s.page.locator('#btn-newyear-redraw').isHidden())
+  await s.openDeck()
   await s.pick()
-  const first = (await s.local()).cards[2027]
-  await s.page.locator('#btn-newyear-redraw').click()
-  assert.match(await s.text('newyear-title'), /다시 뽑기/)
-  assert.equal(await s.page.locator('.newyear-back').count(), 5)
-  if (SHOTS) await s.page.screenshot({ path: `${SHOTS}/newyear-redraw.png` })
-  await s.page.locator('#btn-newyear-redraw').click()
-  await s.page.locator('#newyear-card').waitFor()
-  assert.equal((await s.local()).cards[2027], first)
-  // 고르지 않고 닫아도 카드는 남는다.
-  await s.page.locator('#btn-newyear-redraw').click()
-  await s.page.keyboard.press('Escape')
-  await s.page.locator('#btn-stats').click()
-  await s.page.locator('#btn-newyear').click()
-  await s.page.locator('#newyear-card').waitFor()
-  await s.page.locator('#btn-newyear-redraw').click()
-  await s.pick(1)
-  const second = (await s.local()).cards[2027]
-  assert.notEqual(second, first)
-  assert.equal(await s.text('newyear-card-text'), NEW_YEAR_CARDS.find(({ id }) => id === second).ko)
-  if (SHOTS) { await s.page.waitForTimeout(700); await s.page.screenshot({ path: `${SHOTS}/newyear-redrawn.png` }) }
+  assert.ok(await s.page.locator('#btn-newyear-redraw').isHidden())
+  assert.ok(await s.page.locator('#newyear-haruping').isHidden())
+  assert.match(await s.text('newyear-status'), /한 번 다시 뽑을 수 있는 100 XP를 선물/)
   assert.deepEqual(s.errors, [])
 })
 
-test('a member’s redraw replaces the account card, survives a failed save, and never overwrites another device', async (t) => {
-  const s = await setup(t, { account: 'A', cards: { 2027: 'mat-6-33' } })
-  const open = async () => {
-    await s.ready()
-    await s.page.locator('#btn-stats').click()
-    await s.page.locator('#btn-newyear').click()
-  }
-  await open()
-  await s.page.locator('#btn-newyear-redraw').click()
-  await s.pick()
-  const second = (await s.local()).cards[2027]
-  assert.deepEqual(s.puts, [{ year: 2027, card: second, replace: 'mat-6-33' }])
-  assert.deepEqual(s.cards, { 2027: second })
-  assert.match(await s.text('newyear-status'), /계정에 보관했어요/)
+test('drawing again spends XP and adds a card; going back or a failure costs nothing', async (t) => {
+  // 하가다 130 + 달성 1일 100 + 하루핑 50 + 첫 뽑기 선물 100 − 이미 쓴 100 = 280 XP → 두 번까지
+  // 한 장만 두던 예전 형식으로 저장된 카드에서 시작한다.
+  const s = await setup(t, { account: 'A', cards: { 2027: 'mat-6-33' }, xp: 50, spent: 100, total: 130, days: 1 })
+  const redraw = s.page.locator('#btn-newyear-redraw')
+  const list = s.page.locator('#btn-newyear-list')
+  await s.ready()
+  await s.page.locator('#btn-stats').click()
+  await s.page.locator('#btn-newyear').click()
+  assert.match(await s.text('newyear-status'), /사용할 수 있는 XP 280/)
+  assert.equal(await redraw.innerText(), '다시 뽑기 · 100 XP')
+  assert.ok(await list.isHidden())
+
+  await redraw.click()
+  assert.match(await s.text('newyear-title'), /다시 뽑기/)
+  assert.match(await s.text('newyear-status'), /100 XP를 사용해요. 지금 카드도 그대로 간직돼요[^]*사용할 수 있는 XP 280/)
+  if (SHOTS) await s.page.screenshot({ path: `${SHOTS}/newyear-redraw.png` })
+  await redraw.click() // 뽑지 않고 돌아가기
+  await s.page.locator('#newyear-card').waitFor()
+  assert.deepEqual([s.puts.length, s.spent], [0, 100])
 
   s.code = 500
-  await s.page.locator('#btn-newyear-redraw').click()
+  await redraw.click()
   await s.pick()
-  const third = (await s.local()).cards[2027]
-  assert.match(await s.text('newyear-status'), /아직 계정에 보관하지 못했어요/)
-  assert.deepEqual(s.cards, { 2027: second })
+  assert.match(await s.text('newyear-status'), /다시 뽑지 못했어요/)
+  assert.match(await s.text('newyear-card-text'), /먼저 그의 나라와/)
+  assert.deepEqual((await s.local()).cards, { 2027: ['mat-6-33'] })
   s.code = 200
-  await s.visit()
-  await s.toast('카카오 계정에 보관했어요')
-  assert.deepEqual(s.cards, { 2027: third })
-  assert.deepEqual(await s.local(), { owner: 'A', cards: { 2027: third }, replaces: {} })
 
-  await open()
-  await s.page.locator('#btn-newyear-redraw').click()
-  const elsewhere = NEW_YEAR_CARDS.find(({ id }) => ![second, third].includes(id)).id
-  s.cards = { 2027: elsewhere } // 그사이 다른 기기에서 다시 뽑았다.
+  await redraw.click()
+  await s.pick(1)
+  const second = (await s.local()).cards[2027][1]
+  assert.deepEqual(s.puts.at(-1), { year: 2027, card: second, redraw: true })
+  assert.deepEqual(s.cards, { 2027: ['mat-6-33', second] })
+  const text = (id) => NEW_YEAR_CARDS.find((card) => card.id === id).ko
+  assert.equal(await s.text('newyear-card-text'), text(second))
+  assert.match(await s.text('newyear-status'), /사용할 수 있는 XP 180/)
+
+  await redraw.click()
   await s.pick()
-  assert.match(await s.text('newyear-status'), /이미 보관해 둔 카드/)
-  assert.deepEqual(s.cards, { 2027: elsewhere })
-  assert.deepEqual((await s.local()).cards, { 2027: elsewhere })
+  const third = s.cards[2027][2]
+  assert.equal(new Set(s.cards[2027]).size, 3)
+  assert.match(await s.text('newyear-status'), /20 XP가 더 필요/)
+  assert.ok(await redraw.isDisabled())
+  if (SHOTS) { await s.page.waitForTimeout(700); await s.page.screenshot({ path: `${SHOTS}/newyear-short.png` }) }
+
+  // 모아 보기: 최근 카드부터 모두 보이고, 누르면 크게 본다.
+  assert.equal(await list.innerText(), '보유한 카드 3장 보기')
+  await list.click()
+  assert.equal(await s.text('newyear-title'), '나의 말씀카드 3장')
+  const minis = s.page.locator('.newyear-mini span')
+  assert.deepEqual(await minis.allTextContents(), [third, second, 'mat-6-33'].map(text))
+  if (SHOTS) await s.page.screenshot({ path: `${SHOTS}/newyear-list.png` })
+  await s.page.locator('.newyear-mini').nth(2).click()
+  assert.match(await s.text('newyear-card-text'), /먼저 그의 나라와/)
+
+  await s.visit()
+  await s.ready()
+  await s.page.locator('#btn-stats').click()
+  assert.match(await s.text('st-level'), /280 XP/) // 레벨에 쓰는 XP는 그대로다.
+  assert.match(await s.text('btn-newyear'), /3장/)
+  await s.page.locator('#btn-newyear').click() // 여러 장이면 모아 보기부터 열린다.
+  assert.equal(await minis.count(), 3)
+  assert.ok(await redraw.isDisabled())
+  // 하루핑에서 XP를 쌓고 돌아오면 새로 고침 없이 다시 뽑을 수 있다.
+  const haruping = s.page.locator('#newyear-haruping')
+  assert.match(await haruping.innerText(), /하루핑에서 말씀을 필사하면 XP를 더/)
+  assert.equal(await haruping.getAttribute('href'), 'https://haruping.godagent.net/')
+  s.earned = 40
+  await s.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await s.page.waitForFunction(() => !document.getElementById('btn-newyear-redraw').disabled)
+  await redraw.click()
+  await s.pick()
+  assert.equal(s.cards[2027].length, 4)
+  assert.deepEqual(s.errors, [])
+})
+
+test('the deck shrinks to the cards left, and drawing ends when every card is collected', async (t) => {
+  const ids = NEW_YEAR_CARDS.map(({ id }) => id)
+  const s = await setup(t, { account: 'A', cards: { 2027: ids.slice(0, -2) }, xp: 1000, width: 320 })
+  await s.ready()
+  await s.page.locator('#btn-stats').click()
+  await s.page.locator('#btn-newyear').click()
+  assert.ok(await s.page.locator('#newyear-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth))
+  for (const left of [2, 1]) {
+    await s.page.locator('#btn-newyear-redraw').click()
+    assert.equal(await s.page.locator('.newyear-back').count(), left)
+    await s.pick()
+  }
+  assert.deepEqual([...s.cards[2027]].sort(), [...ids].sort())
+  assert.match(await s.text('newyear-status'), /모두 모았어요/)
+  // 전부 모은 화면과 가장 긴 말씀도 작은 화면에 가로로 넘치지 않는다.
+  const fits = () => s.page.locator('#newyear-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth)
+  await s.page.locator('#btn-newyear-list').click()
+  assert.equal(await s.page.locator('.newyear-mini').count(), ids.length)
+  assert.ok(await fits())
+  if (SHOTS) await s.page.screenshot({ path: `${SHOTS}/newyear-all.png` })
+  const longest = NEW_YEAR_CARDS.reduce((best, card) => (card.ko.length > best.ko.length ? card : best))
+  await s.page.locator('.newyear-mini', { hasText: longest.ref.ko }).click()
+  await s.page.locator('#newyear-card').waitFor()
+  await s.page.waitForTimeout(800)
+  assert.ok(await fits())
+  assert.ok(await s.page.locator('#newyear-card').evaluate((el) => el.scrollHeight <= el.clientHeight))
+  if (SHOTS) await s.page.screenshot({ path: `${SHOTS}/newyear-longest.png` })
+  assert.ok(await s.page.locator('#btn-newyear-redraw').isHidden())
+  assert.deepEqual(s.errors, [])
+})
+
+test('the first draw comes with enough XP for exactly one redraw, without raising the level', async (t) => {
+  const s = await setup(t, { account: 'A' })
+  await s.openDeck()
+  await s.pick()
+  assert.match(await s.text('newyear-status'), /첫 뽑기 선물로 100 XP를 드렸어요[^]*사용할 수 있는 XP 100/)
+  if (SHOTS) { await s.page.waitForTimeout(700); await s.page.screenshot({ path: `${SHOTS}/newyear-gift.png` }) }
+  await s.page.locator('#btn-newyear-redraw').click()
+  await s.pick()
+  assert.equal(s.spent, 100)
+  assert.doesNotMatch(await s.text('newyear-status'), /선물/)
+  assert.ok(await s.page.locator('#btn-newyear-redraw').isDisabled())
+  // 새로 접속해도 다시 받지 않는다.
+  await s.visit()
+  await s.ready()
+  await s.page.locator('#btn-stats').click()
+  assert.match(await s.text('st-level'), /Lv\.1 · 0 XP/)
+  await s.page.locator('#btn-newyear').click()
+  assert.match(await s.text('newyear-status'), /100 XP가 더 필요/)
+  assert.ok(await s.page.locator('#btn-newyear-redraw').isDisabled())
+  assert.deepEqual(s.errors, [])
+})
+
+test('the server has the last word on points', async (t) => {
+  const s = await setup(t, { account: 'A', cards: { 2027: 'mat-6-33' } })
+  await s.ready()
+  await s.page.locator('#btn-stats').click()
+  await s.page.locator('#btn-newyear').click()
+  s.spent = 100 // 다른 곳에서 이미 썼다.
+  await s.page.locator('#btn-newyear-redraw').click()
+  await s.pick()
+  assert.match(await s.text('newyear-status'), /XP가 부족/)
+  assert.match(await s.text('newyear-card-text'), /먼저 그의 나라와/)
+  assert.ok(await s.page.locator('#btn-newyear-redraw').isDisabled())
   assert.deepEqual(s.errors, [])
 })
 
 test('another account on the same device does not inherit the card; logout keeps it on screen', async (t) => {
   const s = await setup(t, { account: 'B', local: { owner: 'A', cards: { 2027: 'psa-23-1' } } })
-  await s.page.locator('#newyear-banner').click()
+  await s.openDeck()
   assert.ok(await s.page.locator('#newyear-deck').isVisible())
   assert.deepEqual(s.puts, [])
   await s.pick()
@@ -284,20 +387,25 @@ test('another account on the same device does not inherit the card; logout keeps
 })
 
 test('past years stay in the collection next to this year’s draw', async (t) => {
-  const s = await setup(t, { at: '2028-01-02T09:00:00+09:00', account: 'A', cards: { 2027: 'mat-6-33' } })
-  await s.page.locator('#newyear-banner').click()
-  assert.deepEqual(await s.page.locator('.newyear-years button').allInnerTexts(), ['2028', '2027'])
-  await s.page.locator('.newyear-years button[data-year="2027"]').click()
+  const s = await setup(t, { at: '2028-01-02T09:00:00+09:00', account: 'A', cards: { 2027: ['mat-6-33', 'psa-23-1'] } })
+  await s.openDeck()
+  await s.page.locator('#btn-newyear-list').click()
+  assert.deepEqual(await s.page.locator('.newyear-list h3').allInnerTexts(), ['2027년 · 2장'])
+  await s.page.locator('.newyear-mini').nth(1).click()
   assert.match(await s.text('newyear-card-text'), /먼저 그의 나라와/)
-  await s.page.locator('.newyear-years button[data-year="2028"]').click()
+  assert.ok(await s.page.locator('#btn-newyear-redraw').isHidden())
+  await s.page.keyboard.press('Escape')
+  await s.openDeck()
   await s.pick()
+  await s.page.locator('#btn-newyear-list').click()
+  assert.deepEqual(await s.page.locator('.newyear-list h3').allInnerTexts(), ['2028년 · 1장', '2027년 · 2장'])
   assert.deepEqual(Object.keys(s.cards), ['2027', '2028'])
   assert.deepEqual(s.errors, [])
 })
 
 test('simulated preview dates never save a card, even for members', async (t) => {
   const s = await setup(t, { at: '2026-12-30T09:00:00+09:00', query: '?preview=newyear&newyear-date=2027-01-01', account: 'A' })
-  await s.page.locator('#newyear-banner').click()
+  await s.openDeck()
   await s.pick()
   assert.match(await s.text('newyear-status'), /저장되지 않아요/)
   assert.equal(await s.local(), null)
@@ -323,7 +431,7 @@ test('layout fits small screens, English, dark theme, and Dec 31 next to the Adv
     }
     await s.page.waitForTimeout(400)
     if (SHOTS) await s.page.screenshot({ path: `${SHOTS}/newyear-${name}-main.png` })
-    await s.page.locator('#newyear-banner').click()
+    await s.openDeck()
     const fits = () => s.page.locator('#newyear-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth)
     assert.ok(await fits(), `${name} deck`)
     if (SHOTS) await s.page.screenshot({ path: `${SHOTS}/newyear-${name}-deck.png` })
@@ -473,5 +581,141 @@ test('the hologram drifts on its own, follows touch and tilt, and respects reduc
   await s.page.mouse.move(box.x + 40, box.y + 60)
   assert.equal(await tilt(), '')
   assert.equal(await card.evaluate((el) => getComputedStyle(el).animationName), 'none')
+  assert.deepEqual(s.errors, [])
+})
+
+test('the picked card rises, turns over from its back to the verse, and stays still with reduced motion', async (t) => {
+  const s = await setup(t, { account: 'A', xp: 500 })
+  await s.openDeck()
+  // 화면에 그려지는 매 순간의 상태를 기록한다.
+  await s.page.evaluate(() => {
+    window.frames_ = []
+    const angle = (el) => new DOMMatrix(getComputedStyle(el).transform)
+    const step = () => {
+      const card = document.getElementById('newyear-card')
+      const back = document.querySelector('.newyear-back.is-picked')
+      const el = card.hidden ? back : card
+      if (el) {
+        const r = el.getBoundingClientRect()
+        window.frames_.push({ face: card.hidden ? 'back' : 'front', cos: angle(el).m11, x: r.x + r.width / 2, y: r.y + r.height / 2 })
+      }
+      requestAnimationFrame(step)
+    }
+    step()
+  })
+  await s.page.locator('.newyear-back').first().click()
+  if (SHOTS) for (const [ms, name] of [[450, 'lift'], [280, 'turn']]) { await s.page.waitForTimeout(ms); await s.page.screenshot({ path: `${SHOTS}/flip-${name}.png` }) }
+  await s.page.locator('#newyear-card').waitFor()
+  if (SHOTS) await s.page.screenshot({ path: `${SHOTS}/flip-front.png` })
+  await s.page.waitForTimeout(900)
+  const frames = await s.page.evaluate(() => window.frames_)
+  const back = frames.filter((f) => f.face === 'back')
+  const front = frames.filter((f) => f.face === 'front')
+  const [end, start] = [back.at(-1), front[0]]
+  assert.ok(end.cos < 0.6 && start.cos < 0.6, `옆으로 섰을 때 바뀐다: ${end.cos} → ${start.cos}`)
+  assert.ok(Math.abs(end.x - start.x) < 12 && Math.abs(end.y - start.y) < 25, `같은 자리에서 이어진다: ${JSON.stringify([end, start])}`)
+  assert.ok(Math.abs(front.at(-1).cos - 1) < 0.01)
+  assert.deepEqual(s.errors, [])
+
+  await s.page.emulateMedia({ reducedMotion: 'reduce' })
+  await s.page.locator('#btn-newyear-redraw').click()
+  await s.page.evaluate(() => { window.frames_ = [] })
+  await s.pick()
+  assert.ok((await s.page.evaluate(() => window.frames_)).every((f) => f.face === 'back' || Math.abs(f.cos - 1) < 0.01))
+  assert.deepEqual(s.errors, [])
+})
+
+test('the banner connects KakaoTalk first with a progress message, then opens the draw', async (t) => {
+  const s = await setup(t)
+  await s.ready()
+  await s.page.waitForTimeout(300)
+  s.connectAs = 'A'
+  let arrive
+  const kakao = new Promise((resolve) => { arrive = resolve })
+  let confirm
+  const session = new Promise((resolve) => { confirm = resolve })
+  await s.page.route('**/api/auth/kakao', async (route) => { await kakao; return route.fallback() })
+  const progress = () => s.page.evaluate(() => ({ shown: !document.getElementById('login-progress').hidden,
+    text: document.getElementById('login-progress').innerText }))
+  await s.page.evaluate(() => document.getElementById('newyear-banner').click())
+  const leaving = await progress()
+  assert.ok(leaving.shown)
+  assert.match(leaving.text, /카카오톡 연계 진행 중[^]*말씀카드 뽑기가 바로 열려요/)
+  if (SHOTS) await s.page.screenshot({ path: `${SHOTS}/link-progress.png` })
+  await s.page.route('**/api/me', async (route) => { await session; return route.fallback() })
+  arrive()
+  await s.page.waitForFunction(() => /연계 확인 중/.test(document.getElementById('login-progress-message').textContent))
+  confirm()
+  await s.page.locator('.newyear-back:not(:disabled)').first().waitFor()
+  assert.equal((await progress()).shown, false)
+  assert.ok(await s.page.locator('#btn-newyear-login').isHidden())
+  await s.pick()
+  assert.equal(s.puts.length, 1)
+  assert.match(await s.text('newyear-status'), /계정에 보관했어요/)
+  // 이어서 여는 것은 한 번뿐이다.
+  await s.visit()
+  await s.ready()
+  await s.page.waitForTimeout(400)
+  assert.equal(await s.page.locator('#newyear-dialog').evaluate((el) => el.open), false)
+  assert.equal(s.logins, 1)
+  assert.deepEqual(s.errors, [])
+})
+
+test('an account that already has a card shows it after connecting; cancelling still allows a draw', async (t) => {
+  const s = await setup(t)
+  await s.ready()
+  s.connectAs = 'A'
+  s.cards = { 2027: 'mat-6-33' }
+  await s.page.locator('#newyear-banner').click()
+  await s.page.locator('#newyear-card').waitFor()
+  assert.match(await s.text('newyear-card-text'), /먼저 그의 나라와/)
+  assert.deepEqual(s.puts, [])
+
+  const other = await setup(t)
+  await other.openDeck()
+  assert.match(await other.text('newyear-status'), /연계가 끝나지 않았어요/)
+  if (SHOTS) await other.page.screenshot({ path: `${SHOTS}/link-cancelled.png` })
+  other.connectAs = 'B'
+  await other.page.locator('#btn-newyear-login').click()
+  await other.page.waitForFunction(() => /기도하는 마음/.test(document.getElementById('newyear-status')?.innerText))
+  await other.pick()
+  assert.equal(other.puts.length, 1)
+  assert.deepEqual([...s.errors, ...other.errors], [])
+})
+
+test('a tap while the session is still being checked continues by itself, and an old attempt does not pop up', async (t) => {
+  const s = await setup(t, { account: 'A' })
+  let confirm
+  const session = new Promise((resolve) => { confirm = resolve })
+  await s.page.route('**/api/me', async (route) => { await session; return route.fallback() })
+  await s.visit()
+  await s.page.locator('#newyear-banner').click()
+  assert.match(await s.text('newyear-banner'), /확인하고 있어요/)
+  confirm()
+  await s.page.locator('.newyear-back:not(:disabled)').first().waitFor()
+  assert.equal(s.logins, undefined)
+
+  await s.page.evaluate(() => localStorage.setItem('haggadah.newyear.draw', String(Date.now() - 11 * 60 * 1000)))
+  await s.visit()
+  await s.ready()
+  await s.page.waitForTimeout(400)
+  assert.equal(await s.page.locator('#newyear-dialog').evaluate((el) => el.open), false)
+  assert.deepEqual(s.errors, [])
+})
+
+test('the banner stays until KakaoTalk is connected, and connecting from it keeps the card already drawn', async (t) => {
+  const s = await setup(t, { local: { owner: null, cards: { 2027: 'psa-23-1' } } })
+  await s.ready()
+  s.connectAs = 'A'
+  await s.page.locator('#newyear-banner').click()
+  await s.page.locator('#newyear-card').waitFor()
+  await s.page.waitForFunction(() => /계정에 보관했어요/.test(document.getElementById('newyear-status').innerText))
+  assert.deepEqual(s.puts.map(({ year, card }) => [year, card]), [[2027, 'psa-23-1']])
+  assert.ok(await s.page.locator('#btn-newyear-redraw').isVisible())
+  await s.page.keyboard.press('Escape')
+  assert.ok(await s.page.locator('#newyear-banner').isHidden())
+  await s.visit()
+  await s.ready()
+  assert.ok(await s.page.locator('#newyear-banner').isHidden())
   assert.deepEqual(s.errors, [])
 })

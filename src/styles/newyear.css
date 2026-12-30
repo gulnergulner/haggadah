@@ -27,39 +27,90 @@
 
 #newyear-title { margin-top: 12px; font-size: 22px; font-weight: 750; letter-spacing: -0.04em; word-break: keep-all; }
 
-.newyear-years { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.newyear-years button {
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--card-line);
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+/* 보유한 카드 모아 보기 */
+.newyear-list:focus { outline: none; }
+.newyear-list h3 { margin: 18px 0 10px; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.newyear-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.newyear-mini {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  min-height: 148px;
+  padding: 18px 12px 14px;
+  border: 1px solid #b8995a;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 25%, #26345f, #141d3b 65%, #0f1730);
+  box-shadow: inset 0 0 0 5px #17213f, inset 0 0 0 6px rgb(214 184 120 / 45%), 0 5px 14px rgb(12 17 36 / 24%);
+  color: #f7f1e3;
+  font-family: "Noto Serif KR", Georgia, serif;
+  text-align: center;
 }
-.newyear-years button[aria-pressed="true"] { background: var(--badge-bg); border-color: var(--badge-text); color: var(--badge-text); }
+.newyear-mini span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.newyear-mini b { color: #ecd6a2; font-size: 11.5px; }
 
 /* 부채꼴로 펼친 카드 뒷면 */
-.newyear-deck { display: flex; justify-content: center; height: 196px; padding-top: 34px; }
+.newyear-deck { --deck-step: 54px; display: flex; justify-content: center; height: 196px; padding-top: 34px; }
 .newyear-back {
   flex: 0 0 84px;
   height: 126px;
   margin: 0 -15px;
-  border: 1px solid #e3c477;
+  border: 1px solid #b8995a;
   border-radius: 12px;
-  background: radial-gradient(circle at 50% 40%, #3d4f8f, #232f5e);
-  box-shadow: inset 0 0 0 4px #232f5e, inset 0 0 0 5px rgb(227 196 119 / 60%), 0 4px 12px rgb(20 26 50 / 28%);
-  color: #f0d48c;
-  font-size: 26px;
+  background:
+    repeating-linear-gradient(45deg, rgb(214 184 120 / 9%) 0 1px, transparent 1px 9px),
+    repeating-linear-gradient(-45deg, rgb(214 184 120 / 9%) 0 1px, transparent 1px 9px),
+    radial-gradient(circle at 50% 42%, #26345f, #111a35 78%);
+  box-shadow: inset 0 0 0 5px #131c39, inset 0 0 0 6px rgb(214 184 120 / 65%), 0 6px 16px rgb(12 17 36 / 30%);
+  color: #e2c78c;
+  font-size: 15px;
   transform: translateY(calc(var(--slot) * var(--slot) * 5px)) rotate(calc(var(--slot) * 7deg));
   transition: transform 0.25s ease;
+}
+.newyear-back span {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgb(214 184 120 / 70%);
+  border-radius: 50%;
+  background: #17213f;
+  box-shadow: 0 0 0 3px #17213f, 0 0 0 4px rgb(214 184 120 / 30%);
 }
 .newyear-dialog .newyear-back:disabled { opacity: 1; }
 .newyear-back:is(:hover, :focus-visible):not(:disabled) {
   z-index: 1;
   transform: translateY(calc(var(--slot) * var(--slot) * 5px - 12px)) rotate(calc(var(--slot) * 7deg));
 }
-.newyear-back.is-picked { z-index: 2; transform: translateY(-14px) scale(1.12); transition-duration: 0.5s; }
+/* 뽑기: 고른 카드가 가운데로 떠오르고 나머지는 물러난 뒤, 뒷면이 반 바퀴 돌아 옆으로 선다. */
+.newyear-deck.is-drawing .newyear-back:not(.is-picked) {
+  opacity: 0;
+  transform: translateY(26px) rotate(calc(var(--slot) * 9deg)) scale(0.86);
+  transition: transform 0.4s ease, opacity 0.35s ease;
+}
+.newyear-back.is-picked,
+.newyear-back.is-picked:is(:hover, :focus-visible) {
+  z-index: 2;
+  box-shadow: inset 0 0 0 5px #131c39, inset 0 0 0 6px rgb(214 184 120 / 65%), 0 14px 28px rgb(12 17 36 / 38%);
+  transform: perspective(700px) translate(calc(var(--slot) * -1 * var(--deck-step)), 4px) scale(1.3) rotateY(0deg);
+  transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.3, 1), box-shadow 0.4s ease;
+}
+.newyear-back.is-picked.is-turning,
+.newyear-back.is-picked.is-turning:is(:hover, :focus-visible) {
+  transform: perspective(700px) translate(calc(var(--slot) * -1 * var(--deck-step)), 4px) scale(1.3) rotateY(90deg);
+  transition: transform 0.28s ease-in;
+}
 
 /* 펼친 카드 */
 @property --holo-x { syntax: '<percentage>'; inherits: true; initial-value: 30%; }
@@ -74,76 +125,98 @@
   transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
   transition: transform 0.18s ease-out;
   margin-top: 18px;
-  padding: 28px 22px;
-  border: 1px solid #d9b45f;
-  border-radius: 18px;
-  background: linear-gradient(160deg, #fffdf6, #f8edd2);
-  box-shadow: inset 0 0 0 5px #fffaf0, inset 0 0 0 6px rgb(200 150 46 / 45%), 0 8px 24px rgb(80 60 20 / 16%);
-  color: #33291a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 232px;
+  padding: 28px 24px;
+  border: 1px solid #b8995a;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 50% 30%, #26345f, #141d3b 62%, #0f1730);
+  box-shadow: 0 12px 28px rgb(12 17 36 / 30%);
+  color: #f7f1e3;
   text-align: center;
-  animation: newyear-flip 0.6s ease-out, holo-drift 7s ease-in-out infinite;
+  animation: newyear-flip 0.7s cubic-bezier(0.2, 0.85, 0.3, 1.15), holo-drift 7s ease-in-out infinite;
 }
-.newyear-card.is-lit { animation: newyear-flip 0.6s ease-out; }
-.newyear-card > :not([class^="holo-"]) { position: relative; z-index: 1; }
-
-/* 홀로그램: 무지갯빛 포일 + 반짝이 + 빛 반사. 글자는 그 위에 놓여 언제나 또렷하다. */
-[class^="holo-"] { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
-.holo-foil {
-  background:
-    repeating-linear-gradient(115deg, #ff9ec4 0%, #ffd98a 7%, #d5f58f 14%, #8ff0d8 21%, #93c8ff 28%, #cfa6ff 35%, #ff9ec4 42%);
-  background-size: 260% 260%;
-  background-position: var(--holo-x) var(--holo-y);
-  mix-blend-mode: multiply;
-  opacity: 0.72;
-}
-.holo-foil::after {
+/* 금박 이중 테두리 */
+.newyear-card::before {
   content: '';
   position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(-65deg, transparent 0 5px, rgb(255 255 255 / 34%) 6px 7px, transparent 8px 13px);
-  background-size: 220% 220%;
-  background-position: calc(100% - var(--holo-x)) var(--holo-y);
+  inset: 9px;
+  border: 1px solid rgb(214 184 120 / 75%);
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 3px transparent, inset 0 0 0 4px rgb(214 184 120 / 22%);
+  pointer-events: none;
+}
+.newyear-card.is-lit { animation: newyear-flip 0.7s cubic-bezier(0.2, 0.85, 0.3, 1.15); }
+.newyear-card > :not([class^="holo-"]) { position: relative; z-index: 1; }
+
+/* 홀로그램: 진주·샴페인빛 박과 금가루가 빛의 위치를 따라 은은하게 드러난다. 글자는 그 위에 놓인다. */
+[class^="holo-"] { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.holo-foil {
+  background: linear-gradient(115deg, #6d5a34, #d9bf87 18%, #8a7f9e 34%, #7f9cc0 50%, #b99aa6 66%, #d9bf87 82%, #6d5a34);
+  background-size: 240% 240%;
+  background-position: var(--holo-x) var(--holo-y);
+  mix-blend-mode: screen;
+  opacity: 0.5;
+  -webkit-mask-image: radial-gradient(ellipse 75% 70% at var(--holo-x) var(--holo-y), #000, rgb(0 0 0 / 22%) 70%, rgb(0 0 0 / 10%));
+  mask-image: radial-gradient(ellipse 75% 70% at var(--holo-x) var(--holo-y), #000, rgb(0 0 0 / 22%) 70%, rgb(0 0 0 / 10%));
 }
 .holo-sparkle {
   background:
-    radial-gradient(circle, #fff 0 1.1px, transparent 1.9px) 0 0 / 37px 41px,
-    radial-gradient(circle, #fff 0 0.9px, transparent 1.6px) 13px 19px / 29px 31px,
-    radial-gradient(circle, #fff 0 1.6px, transparent 2.6px) 23px 7px / 71px 67px;
-  -webkit-mask-image: radial-gradient(circle at var(--holo-x) var(--holo-y), #000 8%, transparent 62%);
-  mask-image: radial-gradient(circle at var(--holo-x) var(--holo-y), #000 8%, transparent 62%);
+    radial-gradient(circle, #f4dfae 0 0.7px, transparent 1.3px) 0 0 / 47px 53px,
+    radial-gradient(circle, #fff6df 0 0.6px, transparent 1.2px) 19px 27px / 61px 43px,
+    radial-gradient(circle, #f4dfae 0 1px, transparent 1.8px) 31px 11px / 97px 89px;
+  -webkit-mask-image: radial-gradient(circle at var(--holo-x) var(--holo-y), #000 5%, transparent 60%);
+  mask-image: radial-gradient(circle at var(--holo-x) var(--holo-y), #000 5%, transparent 60%);
 }
-.holo-glare {
-  background: radial-gradient(circle at var(--holo-x) var(--holo-y), rgb(255 255 255 / 85%), rgb(255 255 255 / 25%) 32%, transparent 58%);
-  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 55%);
-}
+.holo-glare { background: radial-gradient(circle at var(--holo-x) var(--holo-y), rgb(255 244 218 / 20%), transparent 48%); }
 @keyframes holo-drift {
   0%, 100% { --holo-x: 12%; --holo-y: 10%; }
   50% { --holo-x: 88%; --holo-y: 85%; }
 }
 .newyear-card:focus { outline: none; }
-.newyear-card-year { color: #6b480a; font-size: 14px; font-weight: 700; letter-spacing: 0.18em; }
+.newyear-card-year,
+.newyear-card strong { color: #ecd6a2; font-family: "Noto Serif KR", Georgia, serif; }
+.newyear-card-year { padding-left: 0.32em; font-size: 13px; letter-spacing: 0.32em; }
+.newyear-card-year::before { content: '✦'; display: block; margin: 0 0 8px -0.32em; font-size: 11px; letter-spacing: 0; }
 .newyear-card p {
-  margin: 14px 0 18px;
+  margin: 12px 0 14px;
   font-family: "Noto Serif KR", Georgia, serif;
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 700;
-  line-height: 1.8;
+  line-height: 1.75;
+  text-shadow: 0 1px 6px rgb(10 15 32 / 60%);
   word-break: keep-all;
   text-wrap: pretty;
 }
-.newyear-card strong { color: #5f4008; font-size: 14px; }
-@keyframes newyear-flip { from { transform: perspective(900px) rotateX(0deg) rotateY(90deg); } }
+.newyear-card strong { font-size: 13px; letter-spacing: 0.06em; }
+.newyear-card strong::before { content: ''; display: block; width: 36px; height: 1px; margin: 0 auto 11px; background: linear-gradient(90deg, transparent, #d6b878, transparent); }
+/* 뒤집기의 나머지 반 바퀴: 뒷면이 서 있던 자리(--flip-y, --flip-scale)에서 앞면이 돌아 나온다. */
+@keyframes newyear-flip {
+  from {
+    translate: 0 var(--flip-y, 0px);
+    scale: var(--flip-scale, 1);
+    transform: perspective(900px) rotateX(0deg) rotateY(-90deg);
+    filter: brightness(1.15);
+  }
+}
 
 .newyear-redraw { width: 100%; margin-top: 10px; color: var(--text-soft); font-size: 14px; font-weight: 700; }
 
-.newyear-status { margin-top: 16px; color: var(--text-soft); font-size: 13px; line-height: 1.6; text-align: center; word-break: keep-all; }
+.newyear-haruping { display: block; padding: 14px 4px 2px; color: var(--badge-text); font-size: 13px; font-weight: 700; text-align: center; text-decoration: none; word-break: keep-all; }
+.newyear-haruping[hidden] { display: none; }
+.newyear-dialog .newyear-redraw:disabled { opacity: 0.5; }
+.newyear-status { white-space: pre-line; margin-top: 16px; color: var(--text-soft); font-size: 13px; line-height: 1.6; text-align: center; word-break: keep-all; }
 
 @media (max-width: 360px) {
+  .newyear-deck { --deck-step: 44px; }
   .newyear-back { flex-basis: 74px; height: 112px; }
-  .newyear-card { padding: 24px 16px; }
-  .newyear-card p { font-size: 17px; }
+  .newyear-card { padding: 26px 20px; }
+  .newyear-card p { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .newyear-card, .newyear-card.is-lit { animation: none; transition: none; }
-  .newyear-back { transition: none; }
+  .newyear-deck .newyear-back:is(*, .is-picked, :not(.is-picked)) { transition: none; }
 }

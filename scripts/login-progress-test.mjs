@@ -59,23 +59,23 @@ for (const id of ['btn-stats-kakao', 'btn-done-sync', 'btn-leaderboard-login']) 
     }
     const navigation = page.waitForRequest('**/api/auth/kakao')
     const progress = await page.evaluate((id) => {
-      document.getElementById(id).click()
-      return {
-      visible: !document.getElementById('login-progress').hidden,
-      message: document.getElementById('login-progress-message').textContent,
-      disabled: document.getElementById(id).disabled,
-      busy: document.getElementById(id).getAttribute('aria-busy'),
-    }
+      const button = document.getElementById(id)
+      button.click()
+      const shown = {
+        visible: !document.getElementById('login-progress').hidden,
+        message: document.getElementById('login-progress-message').textContent,
+        disabled: button.disabled,
+        busy: button.getAttribute('aria-busy'),
+      }
+      // 페이지가 넘어가기 전에 이어서 누른다(따로 실행하면 이동이 먼저 끝날 수 있다).
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      return shown
     }, id)
     assert.ok(progress.visible)
     assert.equal(progress.message, '카카오 로그인 진행 중…')
     assert.ok(progress.disabled)
     assert.equal(progress.busy, 'true')
-    await page.evaluate((id) => {
-      const button = document.getElementById(id)
-      button.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-      button.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    }, id)
     await navigation
     assert.equal(s.requests, 1)
     await page.waitForURL('**/api/auth/kakao')
