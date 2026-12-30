@@ -134,6 +134,8 @@
 .newyear-card strong { color: #5f4008; font-size: 14px; }
 @keyframes newyear-flip { from { transform: perspective(900px) rotateX(0deg) rotateY(90deg); } }
 
+.newyear-redraw { width: 100%; margin-top: 10px; color: var(--text-soft); font-size: 14px; font-weight: 700; }
+
 .newyear-status { margin-top: 16px; color: var(--text-soft); font-size: 13px; line-height: 1.6; text-align: center; word-break: keep-all; }
 
 @media (max-width: 360px) {

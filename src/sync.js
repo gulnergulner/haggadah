@@ -77,12 +77,12 @@ export function getNewYearCards() {
   return newYearCards
 }
 
-/** 카드를 계정에 보관하고 서버에 보관된 카드 전체를 돌려준다. 그해 카드가 이미 있으면 기존 카드가 유지된다. */
-export async function saveNewYearCard(year, card) {
+/** 카드를 계정에 보관하고 서버에 보관된 카드 전체를 돌려준다. 그해 카드가 replace와 다르면 기존 카드가 유지된다. */
+export async function saveNewYearCard(year, card, replace) {
   const res = await fetch('/api/newyear-card', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ year, card }),
+    body: JSON.stringify({ year, card, replace }),
     signal: AbortSignal.timeout(8000),
   })
   if (!res.ok) throw new Error(`카드 보관 실패 (${res.status})`)

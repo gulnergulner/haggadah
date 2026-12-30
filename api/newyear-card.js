@@ -1,4 +1,4 @@
-// 로그인 사용자의 신년 말씀카드 보관. 한 해에 한 장이며, 먼저 보관된 카드는 바뀌지 않는다.
+// 로그인 사용자의 신년 말씀카드 보관. 한 해에 한 장이며, 다시 뽑을 때는 바꿀 카드(replace)를 함께 받는다.
 import { getSessionUid } from './_lib/auth.js'
 import { saveNewYearCard } from './_lib/db.js'
 import { NEW_YEAR_CARDS } from '../src/newyear-content.js'
@@ -21,12 +21,13 @@ export function createNewYearCardHandler({ save = saveNewYearCard, session = get
     }
     const uid = session(req)
     if (!uid) return res.status(401).json({ error: '로그인이 필요합니다.' })
-    const { year, card } = req.body || {}
-    if (!validYear(year, now()) || !NEW_YEAR_CARDS.some(({ id }) => id === card)) {
+    const { year, card, replace = null } = req.body || {}
+    const known = (value) => NEW_YEAR_CARDS.some(({ id }) => id === value)
+    if (!validYear(year, now()) || !known(card) || (replace !== null && !known(replace))) {
       return res.status(400).json({ error: '카드 정보가 올바르지 않습니다.' })
     }
     try {
-      const cards = await save(uid, year, card)
+      const cards = await save(uid, year, card, replace)
       if (!cards) return res.status(404).json({ error: '사용자를 찾을 수 없습니다.' })
       return res.status(200).json({ cards })
     } catch (err) {

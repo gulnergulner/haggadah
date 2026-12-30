@@ -57,12 +57,17 @@ export async function saveHaggadah(id, data, sql = getSql()) {
   `
 }
 
-/** 그해의 카드가 없을 때만 보관하고, 보관된 카드 전체 { 연도: 카드 id }를 돌려준다. */
-export async function saveNewYearCard(id, year, card, sql = getSql()) {
+/**
+ * 그해의 카드가 없거나 보관된 카드가 replace일 때만 저장하고, 보관된 카드 전체 { 연도: 카드 id }를 돌려준다.
+ * 다른 기기에서 그사이 바꾼 카드는 덮지 않는다.
+ */
+export async function saveNewYearCard(id, year, card, replace = null, sql = getSql()) {
   const rows = await sql`
     UPDATE "HarupingUser"
     SET haggadah = haggadah || jsonb_build_object('newYearCards',
-          ${sql.json({ [year]: card })}::jsonb || COALESCE(haggadah->'newYearCards', '{}'::jsonb)),
+          CASE WHEN haggadah->'newYearCards'->>${String(year)}::text = ${replace}::text
+            THEN (haggadah->'newYearCards') || ${sql.json({ [year]: card })}::jsonb
+            ELSE ${sql.json({ [year]: card })}::jsonb || COALESCE(haggadah->'newYearCards', '{}'::jsonb) END),
         "updatedAt" = now()
     WHERE id = ${id}
     RETURNING haggadah->'newYearCards' AS cards
