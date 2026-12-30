@@ -62,7 +62,17 @@
 .newyear-back.is-picked { z-index: 2; transform: translateY(-14px) scale(1.12); transition-duration: 0.5s; }
 
 /* 펼친 카드 */
+@property --holo-x { syntax: '<percentage>'; inherits: true; initial-value: 30%; }
+@property --holo-y { syntax: '<percentage>'; inherits: true; initial-value: 25%; }
 .newyear-card {
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  touch-action: pan-y;
+  transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  transition: transform 0.18s ease-out;
   margin-top: 18px;
   padding: 28px 22px;
   border: 1px solid #d9b45f;
@@ -71,10 +81,47 @@
   box-shadow: inset 0 0 0 5px #fffaf0, inset 0 0 0 6px rgb(200 150 46 / 45%), 0 8px 24px rgb(80 60 20 / 16%);
   color: #33291a;
   text-align: center;
-  animation: newyear-flip 0.6s ease-out;
+  animation: newyear-flip 0.6s ease-out, holo-drift 7s ease-in-out infinite;
+}
+.newyear-card.is-lit { animation: newyear-flip 0.6s ease-out; }
+.newyear-card > :not([class^="holo-"]) { position: relative; z-index: 1; }
+
+/* 홀로그램: 무지갯빛 포일 + 반짝이 + 빛 반사. 글자는 그 위에 놓여 언제나 또렷하다. */
+[class^="holo-"] { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.holo-foil {
+  background:
+    repeating-linear-gradient(115deg, #ff9ec4 0%, #ffd98a 7%, #d5f58f 14%, #8ff0d8 21%, #93c8ff 28%, #cfa6ff 35%, #ff9ec4 42%);
+  background-size: 260% 260%;
+  background-position: var(--holo-x) var(--holo-y);
+  mix-blend-mode: multiply;
+  opacity: 0.72;
+}
+.holo-foil::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(-65deg, transparent 0 5px, rgb(255 255 255 / 34%) 6px 7px, transparent 8px 13px);
+  background-size: 220% 220%;
+  background-position: calc(100% - var(--holo-x)) var(--holo-y);
+}
+.holo-sparkle {
+  background:
+    radial-gradient(circle, #fff 0 1.1px, transparent 1.9px) 0 0 / 37px 41px,
+    radial-gradient(circle, #fff 0 0.9px, transparent 1.6px) 13px 19px / 29px 31px,
+    radial-gradient(circle, #fff 0 1.6px, transparent 2.6px) 23px 7px / 71px 67px;
+  -webkit-mask-image: radial-gradient(circle at var(--holo-x) var(--holo-y), #000 8%, transparent 62%);
+  mask-image: radial-gradient(circle at var(--holo-x) var(--holo-y), #000 8%, transparent 62%);
+}
+.holo-glare {
+  background: radial-gradient(circle at var(--holo-x) var(--holo-y), rgb(255 255 255 / 85%), rgb(255 255 255 / 25%) 32%, transparent 58%);
+  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 55%);
+}
+@keyframes holo-drift {
+  0%, 100% { --holo-x: 12%; --holo-y: 10%; }
+  50% { --holo-x: 88%; --holo-y: 85%; }
 }
 .newyear-card:focus { outline: none; }
-.newyear-card-year { color: #8a6114; font-size: 14px; font-weight: 700; letter-spacing: 0.18em; }
+.newyear-card-year { color: #6b480a; font-size: 14px; font-weight: 700; letter-spacing: 0.18em; }
 .newyear-card p {
   margin: 14px 0 18px;
   font-family: "Noto Serif KR", Georgia, serif;
@@ -84,8 +131,8 @@
   word-break: keep-all;
   text-wrap: pretty;
 }
-.newyear-card strong { color: #7a5510; font-size: 14px; }
-@keyframes newyear-flip { from { transform: perspective(900px) rotateY(90deg); } }
+.newyear-card strong { color: #5f4008; font-size: 14px; }
+@keyframes newyear-flip { from { transform: perspective(900px) rotateX(0deg) rotateY(90deg); } }
 
 .newyear-status { margin-top: 16px; color: var(--text-soft); font-size: 13px; line-height: 1.6; text-align: center; word-break: keep-all; }
 
@@ -95,6 +142,6 @@
   .newyear-card p { font-size: 17px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .newyear-card { animation: none; }
+  .newyear-card, .newyear-card.is-lit { animation: none; transition: none; }
   .newyear-back { transition: none; }
 }

@@ -7,6 +7,7 @@ import { previewOption } from './preview.js'
 import { newYearSeason, loadCards, storeCards } from './newyear-state.js'
 import { NEW_YEAR_CARDS } from './newyear-content.js'
 import * as sync from './sync.js'
+import { initHologram } from './hologram.js'
 
 const DECK_SIZE = 5
 const FLIP_DELAY_MS = 700
@@ -78,6 +79,9 @@ export function initNewYear({ counter, showToast }) {
     <div id="newyear-years" class="newyear-years" role="group" hidden></div>
     <div id="newyear-deck" class="newyear-deck" role="group"></div>
     <article id="newyear-card" class="newyear-card" tabindex="-1" hidden>
+      <span class="holo-foil" aria-hidden="true"></span>
+      <span class="holo-sparkle" aria-hidden="true"></span>
+      <span class="holo-glare" aria-hidden="true"></span>
       <span id="newyear-card-year" class="newyear-card-year"></span>
       <p id="newyear-card-text"></p>
       <strong id="newyear-card-ref"></strong>
@@ -87,6 +91,8 @@ export function initNewYear({ counter, showToast }) {
     <button id="btn-newyear-retry" class="btn done-btn" type="button" hidden></button>`
   document.body.append(dialog)
   $('newyear-close').append(createElement(X, { width: 18, height: 18, 'aria-hidden': 'true' }))
+
+  const hologram = initHologram($('newyear-card'))
 
   function shuffleDeck() {
     const pool = NEW_YEAR_CARDS.map((card) => card.id)
@@ -243,6 +249,7 @@ export function initNewYear({ counter, showToast }) {
     notice = ''
     if (!drawing) shuffleDeck()
     dialog.showModal()
+    hologram.start()
     render()
     dialog.scrollTop = 0
   }
@@ -267,6 +274,7 @@ export function initNewYear({ counter, showToast }) {
     if (dialog.open) $('newyear-card').focus()
   })
   $('newyear-close').addEventListener('click', () => dialog.close())
+  dialog.addEventListener('close', hologram.stop)
   dialog.addEventListener('close', () => (opener.hidden ? $('btn-stats') : opener).focus())
   dialog.addEventListener('click', (event) => {
     if (event.target !== dialog) return
