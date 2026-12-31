@@ -160,7 +160,7 @@ PostgreSQL 경로를 자동으로 찾지 못하면 `PG_BIN`을 `initdb`와 `pg_c
   서버는 `HarupingUser.haggadah`의 `newYearCards`에 `{ "2027": ["psa-23-1", "mat-6-33"] }` 형식(뽑은 순서)으로 저장한다(DB 변경 불필요).
   계정에 그해 카드가 이미 있으면 기기에서 연계 없이 뽑은 카드는 더하지 않는다.
 - 모아 보기: 카드 창의 '보유한 카드 보기' 또는 '나의 말씀 여정'에서 연도별로 본다.
-- 말씀: [src/newyear-content.js](src/newyear-content.js). 한글 개역개정, 영문 BSB.
+- 말씀: [src/newyear-content.js](src/newyear-content.js). 한글 개역개정, 영문 NIV(1984년판). 영어 화면에는 카드 아래에 NIV 저작권을 표시한다.
   카드 `id`가 저장되므로 공개 후에는 바꾸거나 지우지 않는다.
 
 검증: `node --test scripts/newyear-test.mjs scripts/newyear-db-test.mjs` (개발 서버 실행 필요, DB는 임시 로컬 PostgreSQL).

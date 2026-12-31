@@ -106,7 +106,8 @@ export function initNewYear({ counter, showToast }) {
     <button id="btn-newyear-retry" class="btn done-btn" type="button" hidden></button>
     <button id="btn-newyear-redraw" class="btn newyear-redraw" type="button" hidden></button>
     <button id="btn-newyear-list" class="btn newyear-redraw" type="button" hidden></button>
-    <a id="newyear-haruping" class="newyear-haruping" href="https://haruping.godagent.net/" hidden></a>`
+    <a id="newyear-haruping" class="newyear-haruping" href="https://haruping.godagent.net/" hidden></a>
+    <p id="newyear-copyright" class="newyear-copyright" lang="en" hidden>Scripture: Holy Bible, New International Version®, NIV®. Copyright © 1973, 1978, 1984 by Biblica, Inc.® All rights reserved.</p>`
   document.body.append(dialog)
   $('newyear-close').append(createElement(X, { width: 18, height: 18, 'aria-hidden': 'true' }))
 
@@ -246,6 +247,7 @@ export function initNewYear({ counter, showToast }) {
     $('btn-newyear-redraw').textContent = redrawing ? t('뽑지 않고 돌아가기', 'Go back without drawing') : t(`다시 뽑기 · ${REDRAW_COST} XP`, `Draw again · ${REDRAW_COST} XP`)
     $('btn-newyear-list').hidden = listing || drawing || redrawing || !all.length || (card && all.length < 2)
     $('btn-newyear-list').textContent = t(`보유한 카드 ${all.length}장 보기`, `See my ${all.length} cards`)
+    $('newyear-copyright').hidden = lang() !== 'en' || (!card && !listing)
     $('newyear-haruping').hidden = redrawing || $('btn-newyear-redraw').hidden
     $('newyear-haruping').textContent = t('하루핑에서 말씀을 필사하면 XP를 더 쌓을 수 있어요 ›', 'Earn more XP by typing Bible verses in Haruping ›')
   }

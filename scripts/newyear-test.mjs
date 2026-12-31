@@ -719,3 +719,47 @@ test('the banner stays until KakaoTalk is connected, and connecting from it keep
   assert.ok(await s.page.locator('#newyear-banner').isHidden())
   assert.deepEqual(s.errors, [])
 })
+
+test('every English verse fits the card on a small screen and carries the NIV copyright', async (t) => {
+  const ids = NEW_YEAR_CARDS.map(({ id }) => id)
+  const s = await setup(t, { account: 'A', cards: { 2027: ids }, lang: 'en', width: 320 })
+  await s.ready()
+  await s.page.locator('#btn-stats').click()
+  await s.page.locator('#btn-newyear').click()
+  const notice = s.page.locator('#newyear-copyright')
+  assert.match(await notice.innerText(), /New International Version.*Biblica/)
+  if (await s.page.locator('#newyear-list').isHidden()) await s.page.locator('#btn-newyear-list').click()
+  await s.page.locator('.newyear-mini').first().click()
+  await s.page.locator('#newyear-card').waitFor()
+  await s.page.waitForTimeout(800)
+  // 카드 글자만 바꿔 가며 잰다(100장을 모두 여는 시간을 줄인다).
+  const overflowing = await s.page.evaluate((cards) => {
+    const card = document.getElementById('newyear-card')
+    const dialog = document.getElementById('newyear-dialog')
+    return cards.filter(({ en, ref }) => {
+      document.getElementById('newyear-card-text').textContent = en
+      document.getElementById('newyear-card-ref').textContent = ref.en
+      return !card.clientHeight || card.scrollHeight > card.clientHeight || dialog.scrollWidth > dialog.clientWidth
+    }).map(({ id }) => id)
+  }, NEW_YEAR_CARDS)
+  assert.deepEqual(overflowing, [])
+  if (SHOTS) {
+    await s.page.locator('#btn-newyear-list').click()
+    await s.page.screenshot({ path: `${SHOTS}/newyear-niv-list.png` })
+    const longest = NEW_YEAR_CARDS.reduce((best, card) => (card.en.length > best.en.length ? card : best))
+    await s.page.locator('.newyear-mini', { hasText: longest.ref.en }).click()
+    await s.page.waitForTimeout(800)
+    await notice.scrollIntoViewIfNeeded()
+    await s.page.screenshot({ path: `${SHOTS}/newyear-niv.png` })
+  }
+  assert.deepEqual(s.errors, [])
+})
+
+test('the NIV copyright stays hidden on Korean cards', async (t) => {
+  const s = await setup(t, { account: 'A', cards: { 2027: ['psa-23-1'] } })
+  await s.ready()
+  await s.page.locator('#btn-stats').click()
+  await s.page.locator('#btn-newyear').click()
+  await s.page.locator('#newyear-card').waitFor()
+  assert.ok(await s.page.locator('#newyear-copyright').isHidden())
+})

@@ -207,6 +207,8 @@
 
 .newyear-haruping { display: block; padding: 14px 4px 2px; color: var(--badge-text); font-size: 13px; font-weight: 700; text-align: center; text-decoration: none; word-break: keep-all; }
 .newyear-haruping[hidden] { display: none; }
+.newyear-copyright { margin-top: 14px; color: var(--text-soft); font-size: 11px; line-height: 1.5; text-align: center; }
+.newyear-copyright[hidden] { display: none; }
 .newyear-dialog .newyear-redraw:disabled { opacity: 0.5; }
 .newyear-status { white-space: pre-line; margin-top: 16px; color: var(--text-soft); font-size: 13px; line-height: 1.6; text-align: center; word-break: keep-all; }
 
